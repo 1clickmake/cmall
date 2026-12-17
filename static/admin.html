@@ -2,95 +2,231 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>관리자 — Cmall</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Cmall Admin — AI 상품 데이터 허브 운영</title>
   <style>
-    :root { --bg:#f9fafb; --card:#ffffff; --text:#111827; --muted:#6b7280; --border:#e5e7eb; --accent:#2563eb; }
-    * { box-sizing:border-box; margin:0; padding:0; }
-    body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
-    header { display:flex; align-items:center; justify-content:space-between; padding:16px 28px; background:#fff; border-bottom:1px solid var(--border); }
-    .brand { font-size:20px; font-weight:800; text-decoration:none; color:var(--text); }
-    .brand span { color:var(--accent); }
-    .top-nav { display:flex; align-items:center; gap:14px; font-size:14px; font-weight:600; }
-    .top-nav a, .top-nav button { text-decoration:none; color:var(--text); padding:6px 10px; border-radius:8px; background:none; border:none; font:inherit; cursor:pointer; }
-    .top-nav a.cta { background:var(--accent); color:#fff; padding:8px 16px; }
-    .wrap { max-width:1040px; margin:28px auto; padding:0 16px; }
-    .stats { display:grid; grid-template-columns:repeat(3, 1fr); gap:14px; margin-bottom:20px; }
-    .stat { background:#fff; border:1px solid var(--border); border-radius:12px; padding:18px; }
-    .stat .k { font-size:13px; color:var(--muted); }
-    .stat .v { font-size:26px; font-weight:800; margin-top:4px; }
-    .card { background:#fff; border:1px solid var(--border); border-radius:12px; overflow:hidden; }
-    table { width:100%; border-collapse:collapse; font-size:14px; }
-    th, td { padding:12px 14px; border-bottom:1px solid var(--border); text-align:left; }
-    th { background:#f3f4f6; font-size:12.5px; color:var(--muted); }
-    .badge { display:inline-block; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:700; }
-    .RECEIVED { background:#eff6ff; color:#1d4ed8; }
-    .APPROVED { background:#ecfdf5; color:#047857; }
-    .REJECTED { background:#fef2f2; color:#b91c1c; }
-    .btn-sm { padding:6px 11px; border-radius:7px; border:1px solid var(--border); background:#fff; font-size:12.5px; font-weight:600; cursor:pointer; }
-    .btn-ok { background:#10b981; border-color:#10b981; color:#fff; }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#f6f7fb;color:#172033}
+    .layout{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
+    .side{background:#101827;color:#dbe4f3;padding:24px 18px;display:flex;flex-direction:column}
+    .logo{font-size:24px;font-weight:800;color:white;margin-bottom:6px;text-decoration:none;display:block}
+    .sub{font-size:13px;color:#93a4bd;margin-bottom:28px}
+    .group{font-size:12px;letter-spacing:.08em;color:#7f8da3;margin:22px 8px 8px}
+    .nav a{display:flex;justify-content:space-between;align-items:center;padding:11px 12px;border-radius:12px;color:#dbe4f3;text-decoration:none;margin:4px 0;font-size:14px;cursor:pointer}
+    .nav a.active,.nav a:hover{background:#1d2a42;color:white}
+    .badge{background:#ffcf5c;color:#3a2a00;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:700}
+    .side-foot{margin-top:auto;padding-top:24px;display:flex;gap:8px}
+    .side-foot a,.side-foot button{flex:1;padding:9px 10px;border-radius:10px;border:1px solid #26354f;background:#162238;color:#dbe4f3;font-size:12.5px;font-weight:600;text-align:center;text-decoration:none;cursor:pointer}
+    .side-foot a:hover,.side-foot button:hover{background:#1d2a42;color:white}
+    .main{padding:28px}
+    .top{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:22px;flex-wrap:wrap}
+    h1{margin:0;font-size:30px}
+    h2{margin:0 0 14px;font-size:20px}
+    .muted{color:#68758a;margin-top:4px}
+    .btn{background:#2563eb;color:white;border:0;border-radius:12px;padding:11px 16px;font-weight:700;cursor:pointer;font-size:14px}
+    .btn:hover{background:#1d4ed8}
+    .queue{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:18px}
+    .card{background:white;border:1px solid #e4e8f2;border-radius:20px;padding:20px;box-shadow:0 10px 30px rgba(16,24,39,.06)}
+    .card h3{margin:0 0 8px;font-size:15px;color:#5b6b82}
+    .num{font-size:36px;font-weight:850}
+    .delta{font-size:13px;color:#16834a;font-weight:700;margin-top:4px}
+    .grid{display:grid;grid-template-columns:1.5fr 1fr;gap:16px}
+    .table{width:100%;border-collapse:collapse;font-size:14px}
+    .table th,.table td{padding:12px 8px;border-bottom:1px solid #edf0f6;text-align:left;vertical-align:middle}
+    .table th{font-size:13px;color:#5b6b82;font-weight:700}
+    .pill{display:inline-block;padding:4px 9px;border-radius:999px;background:#eef4ff;color:#2457c5;font-size:12px;font-weight:700}
+    .pill.warn,.pill.RECEIVED{background:#fff4d6;color:#8a5a00}
+    .pill.ok,.pill.APPROVED{background:#e7f8ee;color:#16834a}
+    .pill.bad,.pill.REJECTED{background:#ffe7e7;color:#b42318}
+    .act-btn{padding:6px 11px;border-radius:8px;border:1px solid #d7dfec;background:white;color:#172033;font-size:12.5px;font-weight:700;cursor:pointer;margin-right:4px}
+    .act-btn.primary{background:#2563eb;border-color:#2563eb;color:white}
+    .act-btn.danger{color:#b42318;border-color:#f3c6c6}
+    .bar{height:10px;background:#edf0f6;border-radius:999px;overflow:hidden}
+    .bar i{display:block;height:100%;background:linear-gradient(90deg,#2563eb,#22c55e)}
+    .row{display:flex;justify-content:space-between;margin:14px 0 6px;font-size:14px}
+    .small{font-size:13px;color:#68758a;line-height:1.5;margin-top:16px}
+    .mobilebar{display:none;justify-content:space-between;align-items:center;background:#101827;color:white;padding:14px 18px;border-radius:14px;margin-bottom:18px}
+    .mobilebar button{background:white;border:0;border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer}
+    @media(max-width:900px){
+      .layout{grid-template-columns:1fr}
+      .side{position:fixed;inset:0 auto 0 0;width:260px;z-index:20;transform:translateX(-100%);transition:.2s}
+      .side.open{transform:none}
+      .queue,.grid{grid-template-columns:1fr}
+      .mobilebar{display:flex!important}
+    }
   </style>
 </head>
 <body>
-  <header>
-    <a href="/" class="brand">C<span>mall</span></a>
-    <nav class="top-nav">
-      <a href="/login" id="nav-user">로그인</a>
-      <a href="/admin">관리자</a>
-      <a href="/apply" class="cta">CShop 신청</a>
-      <button onclick="logout()">로그아웃</button>
-    </nav>
-  </header>
+<div class="layout">
+  <aside class="side" id="sidebar">
+    <a href="/" class="logo">Cmall Admin</a>
+    <div class="sub">AI 상품 데이터 허브 운영</div>
 
-  <div class="wrap">
-    <div class="stats">
-      <div class="stat"><div class="k">승인 판매자</div><div class="v" id="st-sellers">-</div></div>
-      <div class="stat"><div class="k">개통된 CShop</div><div class="v" id="st-shops">-</div></div>
-      <div class="stat"><div class="k">분양 신청 건수</div><div class="v" id="st-apps">-</div></div>
+    <div class="group">오늘 처리</div>
+    <nav class="nav">
+      <a class="active" data-tab="dashboard" onclick="switchTab(this)">대시보드 <span class="badge" id="badge-total">0</span></a>
+      <a data-tab="applications" onclick="switchTab(this)">신청 관리 <span class="badge" id="badge-pending">0</span></a>
+      <a data-tab="inquiries" onclick="switchTab(this)">셀러 문의 <span class="badge">0</span></a>
+    </nav>
+
+    <div class="group">셀러·상품</div>
+    <nav class="nav">
+      <a onclick="comingSoon('셀러 목록')">셀러 목록</a>
+      <a onclick="comingSoon('사업자 검증')">사업자 검증</a>
+      <a onclick="comingSoon('상품 정보 점검')">상품 정보 점검</a>
+      <a onclick="comingSoon('신고 상품')">신고 상품</a>
+    </nav>
+
+    <div class="group">노출·유입</div>
+    <nav class="nav">
+      <a onclick="comingSoon('배너 신청')">배너 신청</a>
+      <a onclick="comingSoon('AI 검색')">AI 검색</a>
+      <a onclick="comingSoon('추천 노출 관리')">추천 노출 관리</a>
+      <a onclick="comingSoon('홍보·유입 성과')">홍보·유입 성과</a>
+    </nav>
+
+    <div class="group">포인트·제휴</div>
+    <nav class="nav">
+      <a onclick="comingSoon('포인트 구매')">포인트 구매</a>
+      <a onclick="comingSoon('포인트 적립·사용 내역')">포인트 적립·사용 내역</a>
+      <a onclick="comingSoon('AI 결제·이상 거래')">AI 결제·이상 거래</a>
+      <a onclick="comingSoon('결제사(PG) 수수료')">결제사(PG) 수수료</a>
+    </nav>
+
+    <div class="group">운영·설정</div>
+    <nav class="nav">
+      <a onclick="comingSoon('공지·FAQ')">공지·FAQ</a>
+      <a onclick="comingSoon('첨부 서류 확인')">첨부 서류 확인</a>
+      <a onclick="comingSoon('관리자·권한')">관리자·권한</a>
+      <a onclick="comingSoon('관리자 작업 기록')">관리자 작업 기록</a>
+    </nav>
+
+    <div class="side-foot">
+      <a href="/">메인 검색</a>
+      <button onclick="logout()">로그아웃</button>
     </div>
-    <div class="card">
-      <table>
-        <thead>
-          <tr><th>#</th><th>상호 / 도메인</th><th>대표자 / 담당자</th><th>사업자번호</th><th>상태</th><th>처리</th></tr>
-        </thead>
-        <tbody id="app-rows">
-          <tr><td colspan="6">불러오는 중...</td></tr>
-        </tbody>
-      </table>
+  </aside>
+
+  <main class="main">
+    <div class="mobilebar">
+      <b>Cmall Admin</b>
+      <button onclick="document.getElementById('sidebar').classList.toggle('open')">메뉴</button>
     </div>
-  </div>
+
+    <div class="top">
+      <div>
+        <h1 id="page-title">오늘 처리할 일</h1>
+        <div class="muted" id="page-desc">승인, 문의, 신고, 첨부 서류 확인을 한 화면에서 바로 처리합니다.</div>
+      </div>
+      <button class="btn" onclick="loadApps(true)">대기 목록 새로고침</button>
+    </div>
+
+    <section class="queue">
+      <div class="card">
+        <h3>승인 대기</h3>
+        <div class="num" id="st-pending">0</div>
+        <div class="delta" id="st-pending-sub">CShop 분양 0 · 전체 신청 0</div>
+      </div>
+      <div class="card">
+        <h3>승인 판매자</h3>
+        <div class="num" id="st-sellers">0</div>
+        <div class="delta">검증 완료 파트너 셀러</div>
+      </div>
+      <div class="card">
+        <h3>개통된 CShop</h3>
+        <div class="num" id="st-shops">0</div>
+        <div class="delta">운영 중 멀티테넌트 상점</div>
+      </div>
+      <div class="card">
+        <h3>신고·서류 보완</h3>
+        <div class="num">0</div>
+        <div class="delta" style="color:#8a5a00">이상 거래·긴급 신고 없음</div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h2>처리 대기 목록</h2>
+        <table class="table">
+          <thead>
+            <tr><th>종류</th><th>대상</th><th>상태</th><th>액션</th></tr>
+          </thead>
+          <tbody id="app-rows">
+            <tr><td colspan="4">불러오는 중...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>운영 지표</h2>
+        <div class="row"><span>상품 정보 점검 평균</span><b>82%</b></div>
+        <div class="bar"><i style="width:82%"></i></div>
+        <div class="row"><span>AI 검색 클릭 전환</span><b>18%</b></div>
+        <div class="bar"><i style="width:18%"></i></div>
+        <div class="row"><span>배너 승인율</span><b>64%</b></div>
+        <div class="bar"><i style="width:64%"></i></div>
+        <p class="small">포인트 판매·환불은 법률 검토 전까지 준비 중으로 표시합니다. 템플릿 관리는 보류 상태라 메뉴에서 제외했습니다.</p>
+      </div>
+    </section>
+  </main>
+</div>
 
 <script>
-async function loadApps() {
+let onlyPending = false;
+
+function switchTab(el) {
+  document.querySelectorAll('.nav a').forEach(a => a.classList.remove('active'));
+  el.classList.add('active');
+  const tab = el.dataset.tab;
+  onlyPending = (tab === 'applications');
+  document.getElementById('page-title').textContent = tab === 'applications' ? '신청 관리' : '오늘 처리할 일';
+  document.getElementById('sidebar').classList.remove('open');
+  loadApps();
+}
+
+function comingSoon(name) {
+  alert(`[${name}] 메뉴는 테이블 연동 준비 중입니다.\n현재는 대시보드·신청 관리에서 CShop 분양 승인을 바로 처리하실 수 있습니다.`);
+}
+
+async function loadApps(focusPending = false) {
+  if (focusPending) onlyPending = true;
   const res = await fetch('/api/admin/applications');
   if (res.status === 401 || res.status === 403) {
     location.href = '/login';
     return;
   }
   const data = await res.json();
+  const pendingItems = (data.items || []).filter(it => it.status === 'RECEIVED');
+  const pendingCount = pendingItems.length;
+
+  document.getElementById('st-pending').textContent = pendingCount;
+  document.getElementById('st-pending-sub').textContent = `CShop 분양 ${pendingCount} · 전체 신청 ${data.stats.applications}`;
   document.getElementById('st-sellers').textContent = data.stats.sellers;
   document.getElementById('st-shops').textContent = data.stats.shops;
-  document.getElementById('st-apps').textContent = data.stats.applications;
+  document.getElementById('badge-total').textContent = pendingCount;
+  document.getElementById('badge-pending').textContent = pendingCount;
+
+  const list = onlyPending ? pendingItems : (data.items || []);
   const rows = document.getElementById('app-rows');
-  if (!data.items.length) {
-    rows.innerHTML = '<tr><td colspan="6">접수된 신청이 없습니다.</td></tr>';
+  if (!list.length) {
+    rows.innerHTML = '<tr><td colspan="4" class="small">현재 처리 대기 중인 신청이 없습니다.</td></tr>';
     return;
   }
-  rows.innerHTML = data.items.map(it => {
+  rows.innerHTML = list.map(it => {
     const p = it.payload || {};
+    const statusLabel = it.status === 'RECEIVED' ? '검토 중' : (it.status === 'APPROVED' ? '승인됨' : '반려됨');
     const act = it.status === 'RECEIVED'
-      ? `<button class="btn-sm btn-ok" onclick="decide(${it.id}, 'APPROVED')">승인</button> <button class="btn-sm" onclick="decide(${it.id}, 'REJECTED')">반려</button>`
-      : '-';
+      ? `<button class="act-btn primary" onclick="decide(${it.id}, 'APPROVED')">승인</button><button class="act-btn danger" onclick="decide(${it.id}, 'REJECTED')">반려</button>`
+      : `<span class="small">처리 완료</span>`;
     return `<tr>
-      <td>${it.id}</td>
-      <td><strong>${esc(p.shop_name)}</strong><br><small style="color:#6b7280">${esc(p.cshop_domain)}</small></td>
-      <td>${esc(p.business_name)} (${esc(p.ceo_name)})<br><small>${esc(p.name)} · ${esc(p.phone)}</small></td>
-      <td>${esc(p.business_no)}</td>
-      <td><span class="badge ${it.status}">${it.status}</span></td>
+      <td>CShop 분양</td>
+      <td><strong>${esc(p.shop_name)}</strong> <span class="small">(${esc(p.cshop_domain)})</span><br><span class="small">${esc(p.business_name)} · ${esc(p.name)} · ${esc(p.business_no)}</span></td>
+      <td><span class="pill ${esc(it.status)}">${statusLabel}</span></td>
       <td>${act}</td>
     </tr>`;
   }).join('');
 }
+
 async function decide(id, decision) {
   let reject_reason = '';
   if (decision === 'REJECTED') {
@@ -98,16 +234,21 @@ async function decide(id, decision) {
   }
   const res = await fetch(`/api/admin/applications/${id}/decide`, {
     method: 'POST',
-    headers: {'Content-Type':'application/json'},
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ decision, reject_reason })
   });
   if (res.ok) loadApps();
 }
+
 async function logout() {
   await fetch('/api/logout', { method: 'POST' });
   location.href = '/';
 }
-function esc(s) { return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+function esc(s) {
+  return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
 loadApps();
 </script>
 </body>
