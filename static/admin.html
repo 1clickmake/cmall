@@ -282,24 +282,9 @@ async function doAction(kind, id, decision) {
     body: JSON.stringify({ kind, id, decision })
   });
   if (res.ok) {
-    const data = await res.json();
-    const label = decision === 'APPROVED' ? '승인 완료!' : '반려 완료!';
-    const mailMsg = data.mail_status === 'SENT'
-      ? `${data.mail_to} 로 안내 메일을 발송했습니다.`
-      : `${data.mail_to} 로 안내 메일 발송 기록을 저장했습니다. (${data.mail_status || 'EMAIL'})`;
-    showNoticeModal(label, mailMsg);
+    showNoticeModal('처리 완료', '상태가 정상적으로 업데이트되었습니다.');
     loadCurrent();
   }
-}
-
-let modalTimer = null;
-function showNoticeModal(title, desc) {
-  document.getElementById('modal-title').textContent = title;
-  document.getElementById('modal-desc').textContent = desc;
-  const el = document.getElementById('notify-modal');
-  el.classList.add('show');
-  if (modalTimer) clearTimeout(modalTimer);
-  modalTimer = setTimeout(() => el.classList.remove('show'), 2000);
 }
 
 async function createNotice() {
@@ -312,24 +297,9 @@ async function createNotice() {
     body: JSON.stringify({ kind: 'notice', title, content })
   });
   if (res.ok) {
-    const data = await res.json();
-    const label = decision === 'APPROVED' ? '승인 완료!' : '반려 완료!';
-    const mailMsg = data.mail_status === 'SENT'
-      ? `${data.mail_to} 로 안내 메일을 발송했습니다.`
-      : `${data.mail_to} 로 안내 메일 발송 기록을 저장했습니다. (${data.mail_status || 'EMAIL'})`;
-    showNoticeModal(label, mailMsg);
+    showNoticeModal('공지 등록 완료', '새 공지사항이 등록되었습니다.');
     loadCurrent();
   }
-}
-
-let modalTimer = null;
-function showNoticeModal(title, desc) {
-  document.getElementById('modal-title').textContent = title;
-  document.getElementById('modal-desc').textContent = desc;
-  const el = document.getElementById('notify-modal');
-  el.classList.add('show');
-  if (modalTimer) clearTimeout(modalTimer);
-  modalTimer = setTimeout(() => el.classList.remove('show'), 2000);
 }
 
 async function loadApps(focusPending = false) {
@@ -416,24 +386,9 @@ async function verifySeller(id, verification_status) {
     body: JSON.stringify({ verification_status })
   });
   if (res.ok) {
-    const data = await res.json();
-    const label = decision === 'APPROVED' ? '승인 완료!' : '반려 완료!';
-    const mailMsg = data.mail_status === 'SENT'
-      ? `${data.mail_to} 로 안내 메일을 발송했습니다.`
-      : `${data.mail_to} 로 안내 메일 발송 기록을 저장했습니다. (${data.mail_status || 'EMAIL'})`;
-    showNoticeModal(label, mailMsg);
+    showNoticeModal('검증 상태 변경', `사업자 검증 상태가 ${verification_status}로 변경되었습니다.`);
     loadCurrent();
   }
-}
-
-let modalTimer = null;
-function showNoticeModal(title, desc) {
-  document.getElementById('modal-title').textContent = title;
-  document.getElementById('modal-desc').textContent = desc;
-  const el = document.getElementById('notify-modal');
-  el.classList.add('show');
-  if (modalTimer) clearTimeout(modalTimer);
-  modalTimer = setTimeout(() => el.classList.remove('show'), 2000);
 }
 
 async function decide(id, decision) {
