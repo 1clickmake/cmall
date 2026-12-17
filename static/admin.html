@@ -66,39 +66,39 @@
     <nav class="nav">
       <a class="active" data-tab="dashboard" onclick="switchTab(this)">대시보드 <span class="badge" id="badge-total">0</span></a>
       <a data-tab="applications" onclick="switchTab(this)">신청 관리 <span class="badge" id="badge-pending">0</span></a>
-      <a data-tab="inquiries" onclick="switchTab(this)">셀러 문의 <span class="badge">0</span></a>
+      <a data-tab="inquiries" onclick="switchTab(this)">셀러 문의 <span class="badge" id="badge-inquiries">0</span></a>
     </nav>
 
     <div class="group">셀러·상품</div>
     <nav class="nav">
       <a data-tab="sellers" onclick="switchTab(this)">셀러 목록</a>
       <a data-tab="verify" onclick="switchTab(this)">사업자 검증</a>
-      <a onclick="comingSoon('상품 정보 점검')">상품 정보 점검</a>
-      <a onclick="comingSoon('신고 상품')">신고 상품</a>
+      <a data-tab="products" onclick="switchTab(this)">상품 정보 점검</a>
+      <a data-tab="reports" onclick="switchTab(this)">신고 상품</a>
     </nav>
 
     <div class="group">노출·유입</div>
     <nav class="nav">
-      <a onclick="comingSoon('배너 신청')">배너 신청</a>
-      <a onclick="comingSoon('AI 검색')">AI 검색</a>
-      <a onclick="comingSoon('추천 노출 관리')">추천 노출 관리</a>
-      <a onclick="comingSoon('홍보·유입 성과')">홍보·유입 성과</a>
+      <a data-tab="banners" onclick="switchTab(this)">배너 신청</a>
+      <a data-tab="search_logs" onclick="switchTab(this)">AI 검색</a>
+      <a data-tab="central_banners" onclick="switchTab(this)">추천 노출 관리</a>
+      <a data-tab="campaigns" onclick="switchTab(this)">홍보·유입 성과</a>
     </nav>
 
     <div class="group">포인트·제휴</div>
     <nav class="nav">
-      <a onclick="comingSoon('포인트 구매')">포인트 구매</a>
-      <a onclick="comingSoon('포인트 적립·사용 내역')">포인트 적립·사용 내역</a>
-      <a onclick="comingSoon('AI 결제·이상 거래')">AI 결제·이상 거래</a>
-      <a onclick="comingSoon('결제사(PG) 수수료')">결제사(PG) 수수료</a>
+      <a data-tab="point_purchases" onclick="switchTab(this)">포인트 구매</a>
+      <a data-tab="credit_ledger" onclick="switchTab(this)">포인트 적립·사용 내역</a>
+      <a data-tab="ai_payments" onclick="switchTab(this)">AI 결제·이상 거래</a>
+      <a data-tab="pg_commissions" onclick="switchTab(this)">결제사(PG) 수수료</a>
     </nav>
 
     <div class="group">운영·설정</div>
     <nav class="nav">
-      <a onclick="comingSoon('공지·FAQ')">공지·FAQ</a>
-      <a onclick="comingSoon('첨부 서류 확인')">첨부 서류 확인</a>
-      <a onclick="comingSoon('관리자·권한')">관리자·권한</a>
-      <a onclick="comingSoon('관리자 작업 기록')">관리자 작업 기록</a>
+      <a data-tab="notices" onclick="switchTab(this)">공지·FAQ</a>
+      <a data-tab="files" onclick="switchTab(this)">첨부 서류 확인</a>
+      <a data-tab="admins" onclick="switchTab(this)">관리자·권한</a>
+      <a data-tab="audit_logs" onclick="switchTab(this)">관리자 작업 기록</a>
     </nav>
 
     <div class="side-foot">
@@ -146,7 +146,10 @@
 
     <section class="grid" id="main-grid">
       <div class="card">
-        <h2 id="list-title">처리 대기 목록</h2>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px">
+          <h2 id="list-title" style="margin:0">처리 대기 목록</h2>
+          <button class="act-btn primary" id="btn-new-notice" style="display:none" onclick="createNotice()">+ 공지 등록</button>
+        </div>
         <table class="table">
           <thead id="app-head">
             <tr><th>종류</th><th>대상</th><th>상태</th><th>액션</th></tr>
@@ -181,43 +184,106 @@ function switchTab(el) {
   const titles = {
     dashboard: ['오늘 처리할 일', '승인, 문의, 신고, 첨부 서류 확인을 한 화면에서 바로 처리합니다.', '처리 대기 목록'],
     applications: ['신청 관리', 'CShop 분양 신청 전체 내역을 확인하고 승인 또는 반려합니다.', 'CShop 분양 신청 목록'],
+    inquiries: ['셀러 문의', '판매자 1:1 문의 내역을 확인하고 답변 완료 처리합니다.', '셀러 문의 목록'],
     sellers: ['셀러 목록', '승인 완료된 판매자와 개통된 CShop 상점 목록입니다.', '등록 셀러·상점 목록'],
     verify: ['사업자 검증', '판매자의 사업자등록번호·통신판매업 신고 정보를 검증합니다.', '사업자 검증 목록'],
+    products: ['상품 정보 점검', '전체 CShop 등록 상품의 완성도·AI 결제 허용·상태를 점검합니다.', '상품 정보 목록'],
+    reports: ['신고 상품', '신고 접수된 상품·분쟁 내역을 검토하고 처리합니다.', '신고·분쟁 목록'],
+    banners: ['배너 신청', '무료 중앙 배너 노출 신청을 심사합니다.', '배너 신청 목록'],
+    search_logs: ['AI 검색', 'AI 에이전트·사용자의 상품 검색 로그와 결과 수를 확인합니다.', '최근 검색 로그'],
+    central_banners: ['추천 노출 관리', '메인·중앙 배너에 노출 중인 추천 상품과 기간을 관리합니다.', '노출 배너 목록'],
+    campaigns: ['홍보·유입 성과', '기간제 혜택 캠페인 및 선착순 할당 현황을 확인합니다.', '캠페인 목록'],
+    point_purchases: ['포인트 구매', '판매자의 C포인트 충전·세금계산서·결제 상태를 확인합니다.', '포인트 구매 내역'],
+    credit_ledger: ['포인트 적립·사용 내역', 'C포인트와 AI 크레딧의 적립·차감 원장을 조회합니다.', '포인트 원장 내역'],
+    ai_payments: ['AI 결제·이상 거래', 'AI 에이전트 구매 시도와 거절 사유를 모니터링합니다.', 'AI 구매 시도 내역'],
+    pg_commissions: ['결제사(PG) 수수료', 'PG 제휴 수수료 수령 기록을 확인합니다.', 'PG 제휴 수수료 내역'],
+    notices: ['공지·FAQ', '운영 공지사항을 조회하고 새 공지를 등록합니다.', '공지사항 목록'],
+    files: ['첨부 서류 확인', '사업자등록증·문의 첨부 등 업로드 파일과 검사 상태를 확인합니다.', '업로드 파일 목록'],
+    admins: ['관리자·권한', '운영 관리자 계정 및 권한·2FA 상태를 확인합니다.', '관리자 계정 목록'],
+    audit_logs: ['관리자 작업 기록', '관리자의 승인·검증·변경 이력을 감사 로그로 확인합니다.', '감사 로그'],
   };
   const [t, d, lt] = titles[currentTab] || titles.dashboard;
   document.getElementById('page-title').textContent = t;
   document.getElementById('page-desc').textContent = d;
   document.getElementById('list-title').textContent = lt;
+  document.getElementById('btn-new-notice').style.display = currentTab === 'notices' ? '' : 'none';
   document.getElementById('metrics-card').style.display = currentTab === 'dashboard' ? '' : 'none';
   document.getElementById('main-grid').style.gridTemplateColumns = currentTab === 'dashboard' ? '1.5fr 1fr' : '1fr';
   document.getElementById('sidebar').classList.remove('open');
   loadCurrent();
 }
 
-function comingSoon(name) {
-  alert(`[${name}] 메뉴는 다음 단계에서 연동될 예정입니다.\n현재는 대시보드 · 신청 관리 · 셀러 목록 · 사업자 검증이 실데이터와 연결되어 있습니다.`);
-}
-
 async function loadCurrent() {
+  await loadOverview();
   if (currentTab === 'sellers' || currentTab === 'verify') {
-    await loadAppsStatsOnly();
     await loadSellers();
-  } else {
+  } else if (currentTab === 'dashboard' || currentTab === 'applications') {
     await loadApps();
+  } else {
+    await loadGenericTab(currentTab);
   }
 }
 
-async function loadAppsStatsOnly() {
-  const res = await fetch('/api/admin/applications');
+async function loadOverview() {
+  const res = await fetch('/api/admin/overview');
   if (res.status === 401 || res.status === 403) { location.href = '/login'; return; }
   const data = await res.json();
-  const pendingCount = (data.items || []).filter(it => it.status === 'RECEIVED').length;
-  document.getElementById('st-pending').textContent = pendingCount;
-  document.getElementById('st-pending-sub').textContent = `CShop 분양 ${pendingCount} · 전체 신청 ${data.stats.applications}`;
-  document.getElementById('st-sellers').textContent = data.stats.sellers;
-  document.getElementById('st-shops').textContent = data.stats.shops;
-  document.getElementById('badge-total').textContent = pendingCount;
-  document.getElementById('badge-pending').textContent = pendingCount;
+  const c = data.counts || {};
+  document.getElementById('st-pending').textContent = c.pending_apps ?? 0;
+  document.getElementById('st-pending-sub').textContent = `CShop 분양 ${c.pending_apps ?? 0} · 배너 ${c.pending_banners ?? 0} · 검증대기 ${c.pending_verify ?? 0}`;
+  document.getElementById('st-sellers').textContent = c.sellers ?? 0;
+  document.getElementById('st-shops').textContent = c.shops ?? 0;
+  document.getElementById('badge-total').textContent = c.total_todo ?? 0;
+  document.getElementById('badge-pending').textContent = c.pending_apps ?? 0;
+  document.getElementById('badge-inquiries').textContent = c.open_inquiries ?? 0;
+}
+
+async function loadGenericTab(tab) {
+  const res = await fetch(`/api/admin/tab/${encodeURIComponent(tab)}`);
+  if (res.status === 401 || res.status === 403) { location.href = '/login'; return; }
+  const data = await res.json();
+  const cols = data.columns || [];
+  const items = data.rows || [];
+  const kind = data.action_kind || '';
+  const hasAction = ['inquiry', 'product', 'report', 'banner'].includes(kind);
+
+  document.getElementById('app-head').innerHTML = '<tr>' + cols.map(c => `<th>${esc(c)}</th>`).join('') + (hasAction ? '<th>액션</th>' : '') + '</tr>';
+  const rows = document.getElementById('app-rows');
+  const colspan = cols.length + (hasAction ? 1 : 0);
+  if (!items.length) {
+    rows.innerHTML = `<tr><td colspan="${colspan}" class="small">${esc(data.empty_msg || '데이터가 없습니다.')}</td></tr>`;
+    return;
+  }
+  rows.innerHTML = items.map(r => {
+    const id = r[0];
+    let actHtml = '';
+    if (kind === 'inquiry') actHtml = `<td><button class="act-btn primary" onclick="doAction('inquiry',${id},'COMPLETED')">완료</button></td>`;
+    if (kind === 'report') actHtml = `<td><button class="act-btn primary" onclick="doAction('report',${id},'RESOLVED')">처리완료</button></td>`;
+    if (kind === 'banner') actHtml = `<td><button class="act-btn primary" onclick="doAction('banner',${id},'APPROVED')">승인</button><button class="act-btn danger" onclick="doAction('banner',${id},'REJECTED')">반려</button></td>`;
+    if (kind === 'product') actHtml = `<td><button class="act-btn primary" onclick="doAction('product',${id},'ACTIVE')">노출</button><button class="act-btn danger" onclick="doAction('product',${id},'HIDDEN')">숨김</button></td>`;
+    return '<tr>' + r.map(v => `<td>${esc(v)}</td>`).join('') + actHtml + '</tr>';
+  }).join('');
+}
+
+async function doAction(kind, id, decision) {
+  const res = await fetch('/api/admin/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind, id, decision })
+  });
+  if (res.ok) loadCurrent();
+}
+
+async function createNotice() {
+  const title = prompt('공지 제목을 입력하세요:');
+  if (!title) return;
+  const content = prompt('공지 내용을 입력하세요:') || '';
+  const res = await fetch('/api/admin/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: 'notice', title, content })
+  });
+  if (res.ok) loadCurrent();
 }
 
 async function loadApps(focusPending = false) {
@@ -316,7 +382,7 @@ async function decide(id, decision) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ decision, reject_reason })
   });
-  if (res.ok) loadApps();
+  if (res.ok) loadCurrent();
 }
 
 async function logout() {
@@ -328,7 +394,7 @@ function esc(s) {
   return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 }
 
-loadApps();
+loadCurrent();
 </script>
 </body>
 </html>

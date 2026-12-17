@@ -477,6 +477,12 @@ async fn api_admin_decide_application(
     ).unwrap();
     tx.commit().unwrap();
 
+    let _ = db.execute(
+        "INSERT INTO audit_logs (admin_id, actor_type, actor_id, action, target_type, target_id, after_json)
+         VALUES (?1, 'ADMIN', ?1, 'APPROVE_CSHOP', 'applications', ?2, ?3)",
+        params![u.id, app_id, serde_json::json!({"seller_id": seller_id, "shop_id": shop_id}).to_string()],
+    );
+
     Json(serde_json::json!({ "success": true, "status": "APPROVED", "seller_id": seller_id, "shop_id": shop_id })).into_response()
 }
 
@@ -551,7 +557,241 @@ async fn api_admin_verify_seller(
         "UPDATE sellers SET verification_status = ?1, verified_at = CASE WHEN ?1='VERIFIED' THEN datetime('now') ELSE verified_at END, updated_at = datetime('now') WHERE id = ?2",
         params![st, seller_id],
     ).unwrap();
+    let _ = db.execute(
+        "INSERT INTO audit_logs (admin_id, actor_type, actor_id, action, target_type, target_id, after_json)
+         VALUES (?1, 'ADMIN', ?1, 'VERIFY_SELLER', 'sellers', ?2, ?3)",
+        params![u.id, seller_id, serde_json::json!({"verification_status": st}).to_string()],
+    );
     Json(serde_json::json!({ "success": true, "verification_status": st })).into_response()
+}
+
+fn require_admin_user(state: &Arc<AppState>, headers: &HeaderMap) -> Result<SessionUser, Response> {
+    let Some(u) = get_session(state, headers) else {
+        return Err((StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "success": false, "error": "로그인이 필요합니다." }))).into_response());
+    };
+    if u.role != "ADMIN" {
+        return Err((StatusCode::FORBIDDEN, Json(serde_json::json!({ "success": false, "error": "관리자 권한이 필요합니다." }))).into_response());
+    }
+    Ok(u)
+}
+
+fn query_json_rows(db: &Connection, sql: &str) -> Vec<Vec<serde_json::Value>> {
+    let Ok(mut stmt) = db.prepare(sql) else { return vec![]; };
+    let col_cnt = stmt.column_count();
+    let Ok(mapped) = stmt.query_map([], |r| {
+        let mut row = Vec::with_capacity(col_cnt);
+        for i in 0..col_cnt {
+            let v: rusqlite::types::Value = r.get(i)?;
+            let jv = match v {
+                rusqlite::types::Value::Null => serde_json::Value::String("-".into()),
+                rusqlite::types::Value::Integer(n) => serde_json::json!(n),
+                rusqlite::types::Value::Real(f) => serde_json::json!(f),
+                rusqlite::types::Value::Text(s) => serde_json::Value::String(s),
+                rusqlite::types::Value::Blob(b) => serde_json::Value::String(format!("<{}B>", b.len())),
+            };
+            row.push(jv);
+        }
+        Ok(row)
+    }) else {
+        return vec![];
+    };
+    mapped.filter_map(|x| x.ok()).collect()
+}
+
+async fn api_admin_overview(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if let Err(resp) = require_admin_user(&state, &headers) { return resp; }
+    let db = state.db.lock().unwrap();
+    let cnt = |sql: &str| -> i64 { db.query_row(sql, [], |r| r.get(0)).unwrap_or(0) };
+    let pending_apps = cnt("SELECT COUNT(*) FROM applications WHERE status = 'RECEIVED'");
+    let pending_banners = cnt("SELECT COUNT(*) FROM banner_applications WHERE status = 'RECEIVED'");
+    let open_inquiries = cnt("SELECT COUNT(*) FROM seller_inquiries WHERE status IN ('RECEIVED','IN_PROGRESS')");
+    let open_reports = cnt("SELECT COUNT(*) FROM reports WHERE status = 'RECEIVED'") + cnt("SELECT COUNT(*) FROM disputes WHERE status = 'RECEIVED'");
+    let pending_verify = cnt("SELECT COUNT(*) FROM sellers WHERE verification_status = 'PENDING'");
+    let shops_count = cnt("SELECT COUNT(*) FROM shops");
+    let sellers_count = cnt("SELECT COUNT(*) FROM sellers");
+    let total_todo = pending_apps + pending_banners + open_inquiries + open_reports + pending_verify;
+
+    Json(serde_json::json!({
+        "success": true,
+        "counts": {
+            "total_todo": total_todo,
+            "pending_apps": pending_apps,
+            "pending_banners": pending_banners,
+            "open_inquiries": open_inquiries,
+            "open_reports": open_reports,
+            "pending_verify": pending_verify,
+            "sellers": sellers_count,
+            "shops": shops_count
+        }
+    })).into_response()
+}
+
+async fn api_admin_tab(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(tab): Path<String>,
+) -> Response {
+    if let Err(resp) = require_admin_user(&state, &headers) { return resp; }
+    let db = state.db.lock().unwrap();
+
+    let (columns, rows, empty_msg, action_kind) = match tab.as_str() {
+        "inquiries" => (
+            vec!["#", "셀러 ID / 상점", "유형 · 제목", "상태", "접수일"],
+            query_json_rows(&db, "SELECT i.id, COALESCE(s.business_name, '#'||i.seller_id) || ' / ' || COALESCE(sh.shop_name, '-'), '['||i.type||'] '||i.title, i.status, i.created_at FROM seller_inquiries i LEFT JOIN sellers s ON s.id=i.seller_id LEFT JOIN shops sh ON sh.id=i.shop_id ORDER BY i.id DESC LIMIT 100"),
+            "접수된 셀러 문의가 없습니다.",
+            "inquiry",
+        ),
+        "products" => (
+            vec!["#", "상점 / 상품명", "판매가 / 재고", "완성도 · AI결제", "상태"],
+            query_json_rows(&db, "SELECT p.id, COALESCE(sh.shop_name, '-') || ' · ' || p.name, p.sale_price || '원 / ' || p.stock_qty || '개', p.completeness_score || '% · ' || CASE WHEN p.ai_direct_pay_allowed=1 THEN '허용' ELSE '미허용' END, p.status FROM products p LEFT JOIN shops sh ON sh.id=p.shop_id ORDER BY p.id DESC LIMIT 100"),
+            "등록된 상품이 없습니다.",
+            "product",
+        ),
+        "reports" => (
+            vec!["#", "대상", "사유 · 상세", "상태", "접수일"],
+            query_json_rows(&db, "SELECT id, target_type || ' #' || target_id, reason || ' · ' || COALESCE(description,''), status, created_at FROM reports ORDER BY id DESC LIMIT 100"),
+            "접수된 신고·분쟁이 없습니다.",
+            "report",
+        ),
+        "banners" => (
+            vec!["#", "상점 / 상품", "신청 사유 · 점수", "상태", "신청일"],
+            query_json_rows(&db, "SELECT b.id, COALESCE(sh.shop_name,'-') || ' / 상품 #' || b.product_id, b.reason || ' (완성도 ' || b.completeness_score || '점)', b.status, b.created_at FROM banner_applications b LEFT JOIN shops sh ON sh.id=b.shop_id ORDER BY b.id DESC LIMIT 100"),
+            "배너 신청 내역이 없습니다.",
+            "banner",
+        ),
+        "search_logs" => (
+            vec!["#", "검색어", "카테고리", "결과 수", "검색일"],
+            query_json_rows(&db, "SELECT id, query, COALESCE(NULLIF(category_code,''), '-'), result_count || '건', created_at FROM search_logs ORDER BY id DESC LIMIT 100"),
+            "AI 검색 기록이 없습니다.",
+            "",
+        ),
+        "central_banners" => (
+            vec!["#", "상점", "배너 제목 / 링크", "노출 기간", "상태"],
+            query_json_rows(&db, "SELECT c.id, COALESCE(sh.shop_name,'-'), c.title || ' (' || COALESCE(c.link_url,'-') || ')', COALESCE(c.starts_at,'-') || ' ~ ' || COALESCE(c.ends_at,'-'), c.status FROM central_banners c LEFT JOIN shops sh ON sh.id=c.shop_id ORDER BY c.id DESC LIMIT 100"),
+            "등록된 추천 배너가 없습니다.",
+            "",
+        ),
+        "campaigns" => (
+            vec!["#", "캠페인 코드 · 이름", "혜택", "선착순 / 기간", "사용 여부"],
+            query_json_rows(&db, "SELECT id, code || ' · ' || name, benefit_text, quota || '명 · ' || COALESCE(starts_at,'-') || '~' || COALESCE(ends_at,'-'), CASE WHEN is_active=1 THEN 'ACTIVE' ELSE 'INACTIVE' END FROM campaigns ORDER BY id DESC LIMIT 100"),
+            "진행 중인 캠페인이 없습니다.",
+            "",
+        ),
+        "point_purchases" => (
+            vec!["#", "셀러 / 상점", "포인트 / 총액", "PG사", "상태"],
+            query_json_rows(&db, "SELECT p.id, COALESCE(s.business_name,'#'||p.seller_id), p.points || 'P / ' || p.total_amount || '원', COALESCE(p.pg_provider,'-'), p.status FROM point_purchases p LEFT JOIN sellers s ON s.id=p.seller_id ORDER BY p.id DESC LIMIT 100"),
+            "포인트 구매 내역이 없습니다.",
+            "",
+        ),
+        "credit_ledger" => (
+            vec!["#", "셀러", "통화 / 유형", "변동량 / 잔액", "일시"],
+            query_json_rows(&db, "SELECT l.id, COALESCE(s.business_name,'#'||l.seller_id), l.currency || ' · ' || l.tx_type, l.amount || ' (잔액 ' || l.balance_after || ')', l.created_at FROM credit_ledger l LEFT JOIN sellers s ON s.id=l.seller_id ORDER BY l.id DESC LIMIT 100"),
+            "포인트 적립·사용 내역이 없습니다.",
+            "",
+        ),
+        "ai_payments" => (
+            vec!["#", "에이전트 · 구매자", "상품 / 금액", "결과 · 거절사유", "일시"],
+            query_json_rows(&db, "SELECT id, '에이전트 #'||agent_id||' · 구매자 #'||buyer_id, '상품 #'||product_id||' / '||amount||'원', result||' '||COALESCE(reject_reason,''), created_at FROM ai_purchase_attempts ORDER BY id DESC LIMIT 100"),
+            "AI 결제 시도·이상 거래 기록이 없습니다.",
+            "",
+        ),
+        "pg_commissions" => (
+            vec!["#", "PG사 / 정산기간", "기준금액 · 수수료율", "수수료", "상태"],
+            query_json_rows(&db, "SELECT id, pg_provider || ' (' || period_start || '~' || period_end || ')', basis_amount || '원 · ' || fee_rate_snapshot || '%', commission_amount || '원', status FROM partner_commissions ORDER BY id DESC LIMIT 100"),
+            "PG 제휴 수수료 수령 기록이 없습니다.",
+            "",
+        ),
+        "notices" => (
+            vec!["#", "구분", "제목", "고정", "작성일"],
+            query_json_rows(&db, "SELECT id, category, title, CASE WHEN pinned=1 THEN '고정' ELSE '-' END, created_at FROM notices ORDER BY pinned DESC, id DESC LIMIT 100"),
+            "등록된 공지사항이 없습니다.",
+            "notice",
+        ),
+        "files" => (
+            vec!["#", "소유자 / 목적", "파일명 / 용량", "바이러스 검사", "공개 여부"],
+            query_json_rows(&db, "SELECT id, owner_type || ' #' || owner_id || ' · ' || purpose, file_name || ' (' || file_size || 'B)', virus_scan_status, CASE WHEN is_public=1 THEN '공개' ELSE '비공개' END FROM file_uploads ORDER BY id DESC LIMIT 100"),
+            "업로드된 첨부 서류·파일이 없습니다.",
+            "",
+        ),
+        "admins" => (
+            vec!["#", "이메일 / 이름", "권한", "2FA", "상태"],
+            query_json_rows(&db, "SELECT id, email || ' (' || name || ')', role, CASE WHEN two_factor_enabled=1 THEN 'ON' ELSE 'OFF' END, status FROM admins ORDER BY id ASC"),
+            "등록된 관리자가 없습니다.",
+            "",
+        ),
+        "audit_logs" => (
+            vec!["#", "행위자", "작업", "대상", "일시"],
+            query_json_rows(&db, "SELECT id, actor_type || ' #' || COALESCE(actor_id,0), action, COALESCE(target_type,'-') || ' #' || COALESCE(target_id,0), created_at FROM audit_logs ORDER BY id DESC LIMIT 100"),
+            "관리자 작업 기록이 없습니다.",
+            "",
+        ),
+        _ => return (StatusCode::NOT_FOUND, Json(serde_json::json!({ "success": false, "error": "알 수 없는 메뉴" }))).into_response(),
+    };
+
+    Json(serde_json::json!({
+        "success": true,
+        "tab": tab,
+        "columns": columns,
+        "rows": rows,
+        "empty_msg": empty_msg,
+        "action_kind": action_kind
+    })).into_response()
+}
+
+#[derive(Deserialize)]
+struct AdminActionReq {
+    kind: String,
+    id: Option<i64>,
+    decision: Option<String>,
+    title: Option<String>,
+    content: Option<String>,
+}
+
+async fn api_admin_action(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(req): Json<AdminActionReq>,
+) -> Response {
+    let u = match require_admin_user(&state, &headers) {
+        Ok(u) => u,
+        Err(resp) => return resp,
+    };
+    let db = state.db.lock().unwrap();
+    let id = req.id.unwrap_or(0);
+    let dec = req.decision.as_deref().unwrap_or("");
+
+    match req.kind.as_str() {
+        "inquiry" => {
+            let _ = db.execute("UPDATE seller_inquiries SET status = 'COMPLETED', admin_id = ?1, first_response_at = COALESCE(first_response_at, datetime('now')) WHERE id = ?2", params![u.id, id]);
+        }
+        "product" => {
+            let st = if dec == "ACTIVE" { "ACTIVE" } else { "HIDDEN" };
+            let _ = db.execute("UPDATE products SET status = ?1, updated_at = datetime('now') WHERE id = ?2", params![st, id]);
+        }
+        "report" => {
+            let _ = db.execute("UPDATE reports SET status = 'RESOLVED', admin_id = ?1 WHERE id = ?2", params![u.id, id]);
+        }
+        "banner" => {
+            let st = if dec == "APPROVED" { "APPROVED" } else { "REJECTED" };
+            let _ = db.execute("UPDATE banner_applications SET status = ?1, admin_id = ?2, decided_at = datetime('now') WHERE id = ?3", params![st, u.id, id]);
+        }
+        "notice" => {
+            let title = req.title.as_deref().unwrap_or("").trim();
+            let content = req.content.as_deref().unwrap_or("").trim();
+            if title.is_empty() {
+                return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "success": false, "error": "공지 제목을 입력하세요." }))).into_response();
+            }
+            let _ = db.execute("INSERT INTO notices (category, title, content, admin_id) VALUES ('NOTICE', ?1, ?2, ?3)", params![title, content, u.id]);
+        }
+        _ => return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "success": false, "error": "지원하지 않는 작업" }))).into_response(),
+    }
+
+    let _ = db.execute(
+        "INSERT INTO audit_logs (admin_id, actor_type, actor_id, action, target_type, target_id, after_json)
+         VALUES (?1, 'ADMIN', ?1, ?2, ?3, ?4, ?5)",
+        params![u.id, format!("ADMIN_{}", req.kind.to_uppercase()), req.kind, id, dec],
+    );
+    Json(serde_json::json!({ "success": true })).into_response()
 }
 
 fn seed_default_admin(conn: &Connection) {
@@ -593,6 +833,9 @@ async fn main() {
         .route("/api/admin/applications/{id}/decide", post(api_admin_decide_application))
         .route("/api/admin/sellers", get(api_admin_sellers))
         .route("/api/admin/sellers/{id}/verify", post(api_admin_verify_seller))
+        .route("/api/admin/overview", get(api_admin_overview))
+        .route("/api/admin/tab/{tab}", get(api_admin_tab))
+        .route("/api/admin/action", post(api_admin_action))
         .with_state(state);
 
     let addr = format!("0.0.0.0:{}", port);
