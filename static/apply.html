@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CShop 분양 신청 — Cmall</title>
+  <style>
+    :root { --bg:#f9fafb; --card:#ffffff; --text:#111827; --muted:#6b7280; --border:#e5e7eb; --accent:#2563eb; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+    header { display:flex; align-items:center; justify-content:space-between; padding:16px 28px; background:#fff; border-bottom:1px solid var(--border); }
+    .brand { font-size:20px; font-weight:800; text-decoration:none; color:var(--text); }
+    .brand span { color:var(--accent); }
+    .top-nav { display:flex; align-items:center; gap:18px; font-size:14px; font-weight:600; }
+    .top-nav a { text-decoration:none; color:var(--text); padding:6px 10px; border-radius:8px; }
+    .top-nav a.cta { background:var(--accent); color:#fff; padding:8px 16px; }
+    .wrap { max-width:680px; margin:36px auto; padding:0 16px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:28px; box-shadow:0 4px 16px rgba(0,0,0,0.03); }
+    h1 { font-size:22px; margin-bottom:6px; }
+    .sub { font-size:14px; color:var(--muted); margin-bottom:22px; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    @media (max-width:600px) { .grid { grid-template-columns:1fr; } }
+    .field { display:flex; flex-direction:column; gap:6px; margin-bottom:14px; }
+    label { font-size:13px; font-weight:600; }
+    input, textarea { border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:14px; width:100%; font-family:inherit; }
+    input:focus, textarea:focus { outline:none; border-color:var(--accent); }
+    .btn { width:100%; padding:13px; border:none; border-radius:10px; background:var(--accent); color:#fff; font-size:15px; font-weight:700; cursor:pointer; }
+    .btn:hover { background:#1d4ed8; }
+    .msg { margin-top:14px; padding:12px 14px; border-radius:8px; font-size:14px; display:none; }
+    .msg.ok { display:block; background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; }
+    .msg.err { display:block; background:#fef2f2; color:#991b1b; border:1px solid #fecaca; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/" class="brand">C<span>mall</span></a>
+    <nav class="top-nav">
+      <a href="/login">로그인</a>
+      <a href="/admin">관리자</a>
+      <a href="/apply" class="cta">CShop 신청</a>
+    </nav>
+  </header>
+
+  <div class="wrap">
+    <div class="card">
+      <h1>CShop 분양 신청</h1>
+      <p class="sub">입점·판매 수수료 0%, AI 표준 상품 허브 Cmall과 연동되는 개인 쇼핑몰(CShop)을 신청합니다.</p>
+      <form onsubmit="submitApply(event)">
+        <div class="grid">
+          <div class="field"><label>상호명 *</label><input id="business_name" required placeholder="예: 씨메이크 상점" /></div>
+          <div class="field"><label>대표자명 *</label><input id="ceo_name" required placeholder="홍길동" /></div>
+          <div class="field"><label>사업자등록번호 *</label><input id="business_no" required placeholder="000-00-00000" /></div>
+          <div class="field"><label>통신판매업 신고번호</label><input id="mail_order_no" placeholder="제2026-서울-0000호" /></div>
+          <div class="field"><label>희망 쇼핑몰 이름 *</label><input id="shop_name" required placeholder="예: 마이데일리샵" /></div>
+          <div class="field"><label>희망 CShop 도메인 *</label><input id="cshop_domain" required placeholder="예: myshop.cshop.work" /></div>
+          <div class="field"><label>담당자 이름 *</label><input id="name" required /></div>
+          <div class="field"><label>연락처 *</label><input id="phone" required placeholder="010-0000-0000" /></div>
+          <div class="field"><label>로그인 이메일 *</label><input id="email" type="email" required placeholder="seller@example.com" /></div>
+          <div class="field"><label>비밀번호 (4자 이상) *</label><input id="password" type="password" minlength="4" required /></div>
+        </div>
+        <div class="field"><label>취급 상품 / 요청 메모</label><textarea id="memo" rows="3" placeholder="주력 상품 카테고리나 요청 사항을 적어주세요."></textarea></div>
+        <button type="submit" class="btn" id="submit-btn">CShop 분양 신청하기</button>
+      </form>
+      <div id="msg" class="msg"></div>
+    </div>
+  </div>
+
+<script>
+async function submitApply(e) {
+  e.preventDefault();
+  const btn = document.getElementById('submit-btn');
+  const msg = document.getElementById('msg');
+  btn.disabled = true;
+  msg.className = 'msg';
+  const body = {
+    business_name: document.getElementById('business_name').value,
+    ceo_name: document.getElementById('ceo_name').value,
+    business_no: document.getElementById('business_no').value,
+    mail_order_no: document.getElementById('mail_order_no').value,
+    shop_name: document.getElementById('shop_name').value,
+    cshop_domain: document.getElementById('cshop_domain').value,
+    name: document.getElementById('name').value,
+    phone: document.getElementById('phone').value,
+    email: document.getElementById('email').value,
+    password: document.getElementById('password').value,
+    memo: document.getElementById('memo').value,
+  };
+  try {
+    const res = await fetch('/api/apply', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      msg.className = 'msg ok';
+      msg.textContent = `신청 완료! (접수번호 #${data.application_id}) — ${data.message}`;
+      e.target.reset();
+    } else {
+      msg.className = 'msg err';
+      msg.textContent = data.error || '신청 처리 중 오류가 발생했습니다.';
+    }
+  } catch (err) {
+    msg.className = 'msg err';
+    msg.textContent = '네트워크 오류: ' + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+</script>
+</body>
+</html>

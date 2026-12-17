@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>로그인 — Cmall</title>
+  <style>
+    :root { --bg:#f9fafb; --card:#ffffff; --text:#111827; --muted:#6b7280; --border:#e5e7eb; --accent:#2563eb; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+    header { display:flex; align-items:center; justify-content:space-between; padding:16px 28px; background:#fff; border-bottom:1px solid var(--border); }
+    .brand { font-size:20px; font-weight:800; text-decoration:none; color:var(--text); }
+    .brand span { color:var(--accent); }
+    .top-nav { display:flex; align-items:center; gap:18px; font-size:14px; font-weight:600; }
+    .top-nav a { text-decoration:none; color:var(--text); padding:6px 10px; border-radius:8px; }
+    .top-nav a.cta { background:var(--accent); color:#fff; padding:8px 16px; }
+    .card { max-width:400px; margin:72px auto; background:#fff; border:1px solid var(--border); border-radius:14px; padding:28px; }
+    h1 { font-size:22px; margin-bottom:6px; }
+    .sub { font-size:13px; color:var(--muted); margin-bottom:20px; }
+    .field { display:flex; flex-direction:column; gap:6px; margin-bottom:14px; }
+    label { font-size:13px; font-weight:600; }
+    input { border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:14px; }
+    .btn { width:100%; padding:12px; border:none; border-radius:10px; background:var(--accent); color:#fff; font-size:15px; font-weight:700; cursor:pointer; }
+    .err { margin-top:12px; color:#dc2626; font-size:13px; display:none; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/" class="brand">C<span>mall</span></a>
+    <nav class="top-nav">
+      <a href="/login">로그인</a>
+      <a href="/admin">관리자</a>
+      <a href="/apply" class="cta">CShop 신청</a>
+    </nav>
+  </header>
+
+  <div class="card">
+    <h1>로그인</h1>
+    <p class="sub">관리자 또는 승인된 CShop 판매자 계정으로 로그인합니다.</p>
+    <form onsubmit="doLogin(event)">
+      <div class="field"><label>이메일</label><input id="email" type="email" required /></div>
+      <div class="field"><label>비밀번호</label><input id="password" type="password" required /></div>
+      <button type="submit" class="btn">로그인</button>
+    </form>
+    <div id="err" class="err"></div>
+  </div>
+
+<script>
+async function doLogin(e) {
+  e.preventDefault();
+  const errEl = document.getElementById('err');
+  errEl.style.display = 'none';
+  const res = await fetch('/api/login', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({
+      email: document.getElementById('email').value,
+      password: document.getElementById('password').value
+    })
+  });
+  const data = await res.json();
+  if (res.ok && data.success) {
+    location.href = data.user.role === 'ADMIN' ? '/admin' : '/';
+  } else {
+    errEl.textContent = data.error || '로그인 실패';
+    errEl.style.display = 'block';
+  }
+}
+</script>
+</body>
+</html>

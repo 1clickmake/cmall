@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>관리자 — Cmall</title>
+  <style>
+    :root { --bg:#f9fafb; --card:#ffffff; --text:#111827; --muted:#6b7280; --border:#e5e7eb; --accent:#2563eb; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+    header { display:flex; align-items:center; justify-content:space-between; padding:16px 28px; background:#fff; border-bottom:1px solid var(--border); }
+    .brand { font-size:20px; font-weight:800; text-decoration:none; color:var(--text); }
+    .brand span { color:var(--accent); }
+    .top-nav { display:flex; align-items:center; gap:14px; font-size:14px; font-weight:600; }
+    .top-nav a, .top-nav button { text-decoration:none; color:var(--text); padding:6px 10px; border-radius:8px; background:none; border:none; font:inherit; cursor:pointer; }
+    .top-nav a.cta { background:var(--accent); color:#fff; padding:8px 16px; }
+    .wrap { max-width:1040px; margin:28px auto; padding:0 16px; }
+    .stats { display:grid; grid-template-columns:repeat(3, 1fr); gap:14px; margin-bottom:20px; }
+    .stat { background:#fff; border:1px solid var(--border); border-radius:12px; padding:18px; }
+    .stat .k { font-size:13px; color:var(--muted); }
+    .stat .v { font-size:26px; font-weight:800; margin-top:4px; }
+    .card { background:#fff; border:1px solid var(--border); border-radius:12px; overflow:hidden; }
+    table { width:100%; border-collapse:collapse; font-size:14px; }
+    th, td { padding:12px 14px; border-bottom:1px solid var(--border); text-align:left; }
+    th { background:#f3f4f6; font-size:12.5px; color:var(--muted); }
+    .badge { display:inline-block; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:700; }
+    .RECEIVED { background:#eff6ff; color:#1d4ed8; }
+    .APPROVED { background:#ecfdf5; color:#047857; }
+    .REJECTED { background:#fef2f2; color:#b91c1c; }
+    .btn-sm { padding:6px 11px; border-radius:7px; border:1px solid var(--border); background:#fff; font-size:12.5px; font-weight:600; cursor:pointer; }
+    .btn-ok { background:#10b981; border-color:#10b981; color:#fff; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/" class="brand">C<span>mall</span></a>
+    <nav class="top-nav">
+      <a href="/login" id="nav-user">로그인</a>
+      <a href="/admin">관리자</a>
+      <a href="/apply" class="cta">CShop 신청</a>
+      <button onclick="logout()">로그아웃</button>
+    </nav>
+  </header>
+
+  <div class="wrap">
+    <div class="stats">
+      <div class="stat"><div class="k">승인 판매자</div><div class="v" id="st-sellers">-</div></div>
+      <div class="stat"><div class="k">개통된 CShop</div><div class="v" id="st-shops">-</div></div>
+      <div class="stat"><div class="k">분양 신청 건수</div><div class="v" id="st-apps">-</div></div>
+    </div>
+    <div class="card">
+      <table>
+        <thead>
+          <tr><th>#</th><th>상호 / 도메인</th><th>대표자 / 담당자</th><th>사업자번호</th><th>상태</th><th>처리</th></tr>
+        </thead>
+        <tbody id="app-rows">
+          <tr><td colspan="6">불러오는 중...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+<script>
+async function loadApps() {
+  const res = await fetch('/api/admin/applications');
+  if (res.status === 401 || res.status === 403) {
+    location.href = '/login';
+    return;
+  }
+  const data = await res.json();
+  document.getElementById('st-sellers').textContent = data.stats.sellers;
+  document.getElementById('st-shops').textContent = data.stats.shops;
+  document.getElementById('st-apps').textContent = data.stats.applications;
+  const rows = document.getElementById('app-rows');
+  if (!data.items.length) {
+    rows.innerHTML = '<tr><td colspan="6">접수된 신청이 없습니다.</td></tr>';
+    return;
+  }
+  rows.innerHTML = data.items.map(it => {
+    const p = it.payload || {};
+    const act = it.status === 'RECEIVED'
+      ? `<button class="btn-sm btn-ok" onclick="decide(${it.id}, 'APPROVED')">승인</button> <button class="btn-sm" onclick="decide(${it.id}, 'REJECTED')">반려</button>`
+      : '-';
+    return `<tr>
+      <td>${it.id}</td>
+      <td><strong>${esc(p.shop_name)}</strong><br><small style="color:#6b7280">${esc(p.cshop_domain)}</small></td>
+      <td>${esc(p.business_name)} (${esc(p.ceo_name)})<br><small>${esc(p.name)} · ${esc(p.phone)}</small></td>
+      <td>${esc(p.business_no)}</td>
+      <td><span class="badge ${it.status}">${it.status}</span></td>
+      <td>${act}</td>
+    </tr>`;
+  }).join('');
+}
+async function decide(id, decision) {
+  let reject_reason = '';
+  if (decision === 'REJECTED') {
+    reject_reason = prompt('반려 사유를 입력하세요:') || '조건 미충족';
+  }
+  const res = await fetch(`/api/admin/applications/${id}/decide`, {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ decision, reject_reason })
+  });
+  if (res.ok) loadApps();
+}
+async function logout() {
+  await fetch('/api/logout', { method: 'POST' });
+  location.href = '/';
+}
+function esc(s) { return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+loadApps();
+</script>
+</body>
+</html>

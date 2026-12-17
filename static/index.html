@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cmall — AI 상품 데이터 허브</title>
+  <style>
+    :root { --bg:#ffffff; --text:#111827; --muted:#6b7280; --border:#e5e7eb; --accent:#2563eb; --surface:#f9fafb; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; display:flex; flex-direction:column; }
+    header { display:flex; align-items:center; justify-content:space-between; padding:16px 28px; }
+    .brand { font-size:20px; font-weight:800; letter-spacing:-0.4px; text-decoration:none; color:var(--text); }
+    .brand span { color:var(--accent); }
+    .top-nav { display:flex; align-items:center; gap:18px; font-size:14px; font-weight:600; }
+    .top-nav a { text-decoration:none; color:var(--text); padding:6px 10px; border-radius:8px; }
+    .top-nav a:hover { background:var(--surface); }
+    .top-nav a.cta { background:var(--accent); color:#fff; padding:8px 16px; }
+    .top-nav a.cta:hover { background:#1d4ed8; }
+    main { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px 16px 80px; }
+    main.has-results { justify-content:flex-start; padding-top:40px; }
+    .logo-big { font-size:56px; font-weight:900; letter-spacing:-2px; margin-bottom:28px; user-select:none; }
+    .logo-big span { color:var(--accent); }
+    .search-form { width:100%; max-width:600px; display:flex; align-items:center; gap:8px; border:1px solid var(--border); border-radius:999px; padding:8px 10px 8px 22px; box-shadow:0 2px 10px rgba(0,0,0,0.05); background:#fff; }
+    .search-form:focus-within { border-color:var(--accent); box-shadow:0 4px 16px rgba(37,99,235,0.12); }
+    .search-form input { flex:1; border:none; outline:none; font-size:16px; color:var(--text); background:transparent; min-width:0; }
+    .search-form button { border:none; background:var(--accent); color:#fff; font-weight:700; font-size:14px; padding:10px 20px; border-radius:999px; cursor:pointer; }
+    .search-form button:hover { background:#1d4ed8; }
+    .results-wrap { width:100%; max-width:680px; margin-top:28px; display:none; flex-direction:column; gap:12px; }
+    .results-meta { font-size:13px; color:var(--muted); margin-bottom:4px; }
+    .item-card { border:1px solid var(--border); border-radius:12px; padding:16px 18px; background:#fff; }
+    .item-card h3 { font-size:16px; margin-bottom:6px; }
+    .item-meta { font-size:13px; color:var(--muted); display:flex; flex-wrap:wrap; gap:10px; }
+    .empty-box { border:1px dashed var(--border); border-radius:12px; padding:24px; text-align:center; color:var(--muted); font-size:14px; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/" class="brand">C<span>mall</span></a>
+    <nav class="top-nav">
+      <a href="/login" id="nav-login">로그인</a>
+      <a href="/admin">관리자</a>
+      <a href="/apply" class="cta">CShop 신청</a>
+    </nav>
+  </header>
+
+  <main id="main-wrap">
+    <div class="logo-big">C<span>mall</span></div>
+    <form class="search-form" onsubmit="doSearch(event)">
+      <input id="q" type="search" placeholder="상품명, 브랜드, 용도로 검색하세요" autocomplete="off" autofocus />
+      <button type="submit">검색</button>
+    </form>
+    <div id="results-wrap" class="results-wrap">
+      <div id="results-meta" class="results-meta"></div>
+      <div id="results-list"></div>
+    </div>
+  </main>
+
+<script>
+async function doSearch(e) {
+  e.preventDefault();
+  const q = document.getElementById('q').value.trim();
+  const main = document.getElementById('main-wrap');
+  const wrap = document.getElementById('results-wrap');
+  const meta = document.getElementById('results-meta');
+  const list = document.getElementById('results-list');
+  const res = await fetch('/api/search?q=' + encodeURIComponent(q));
+  const data = await res.json();
+  main.classList.add('has-results');
+  wrap.style.display = 'flex';
+  meta.textContent = q ? `"${q}" 검색 결과 ${data.count}건` : `등록 상품 ${data.count}건`;
+  if (!data.items || data.items.length === 0) {
+    list.innerHTML = `<div class="empty-box">조건에 맞는 등록 상품이 아직 없습니다.</div>`;
+    return;
+  }
+  list.innerHTML = data.items.map(it => {
+    const price = (it.sale_price > 0 ? it.sale_price : it.price).toLocaleString();
+    const ship = it.shipping_fee > 0 ? `배송비 ${it.shipping_fee.toLocaleString()}원` : '무료배송';
+    return `<div class="item-card">
+      <h3>${esc(it.name)}</h3>
+      <div class="item-meta">
+        <strong>${price}원</strong>
+        <span>${esc(it.shop_name)} (${esc(it.cshop_domain)})</span>
+        <span>${ship}</span>
+        <span>재고 ${it.stock_qty}</span>
+        <span>${it.ai_direct_pay_allowed ? 'AI 결제 허용' : '장바구니 전용'}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+function esc(s) { return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+fetch('/api/me').then(r => r.json()).then(d => {
+  if (d.logged_in) document.getElementById('nav-login').textContent = `${d.user.name} (${d.user.role})`;
+}).catch(() => {});
+</script>
+</body>
+</html>
