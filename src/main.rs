@@ -480,6 +480,80 @@ async fn api_admin_decide_application(
     Json(serde_json::json!({ "success": true, "status": "APPROVED", "seller_id": seller_id, "shop_id": shop_id })).into_response()
 }
 
+async fn api_admin_sellers(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    let Some(u) = get_session(&state, &headers) else {
+        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "success": false, "error": "로그인이 필요합니다." }))).into_response();
+    };
+    if u.role != "ADMIN" {
+        return (StatusCode::FORBIDDEN, Json(serde_json::json!({ "success": false, "error": "관리자 권한이 필요합니다." }))).into_response();
+    }
+
+    let db = state.db.lock().unwrap();
+    let mut stmt = db
+        .prepare(
+            "SELECT s.id, s.email, s.name, s.phone, s.business_no, s.business_name, s.ceo_name, s.mail_order_no,
+                    s.verification_status, s.status, s.created_at,
+                    COALESCE(sh.shop_name, ''), COALESCE(sh.cshop_domain, ''), COALESCE(sh.status, '')
+             FROM sellers s
+             LEFT JOIN shops sh ON sh.seller_id = s.id
+             ORDER BY s.id DESC LIMIT 200",
+        )
+        .unwrap();
+    let items: Vec<serde_json::Value> = stmt
+        .query_map([], |r| {
+            Ok(serde_json::json!({
+                "id": r.get::<_, i64>(0)?,
+                "email": r.get::<_, String>(1)?,
+                "name": r.get::<_, String>(2)?,
+                "phone": r.get::<_, String>(3)?,
+                "business_no": r.get::<_, String>(4)?,
+                "business_name": r.get::<_, String>(5)?,
+                "ceo_name": r.get::<_, String>(6)?,
+                "mail_order_no": r.get::<_, String>(7)?,
+                "verification_status": r.get::<_, String>(8)?,
+                "status": r.get::<_, String>(9)?,
+                "created_at": r.get::<_, String>(10)?,
+                "shop_name": r.get::<_, String>(11)?,
+                "cshop_domain": r.get::<_, String>(12)?,
+                "shop_status": r.get::<_, String>(13)?,
+            }))
+        })
+        .unwrap()
+        .filter_map(|x| x.ok())
+        .collect();
+
+    Json(serde_json::json!({ "success": true, "items": items })).into_response()
+}
+
+#[derive(Deserialize)]
+struct VerifySellerReq {
+    verification_status: String,
+}
+
+async fn api_admin_verify_seller(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Path(seller_id): Path<i64>,
+    Json(req): Json<VerifySellerReq>,
+) -> Response {
+    let Some(u) = get_session(&state, &headers) else {
+        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "success": false, "error": "로그인이 필요합니다." }))).into_response();
+    };
+    if u.role != "ADMIN" {
+        return (StatusCode::FORBIDDEN, Json(serde_json::json!({ "success": false, "error": "관리자 권한이 필요합니다." }))).into_response();
+    }
+    let st = match req.verification_status.as_str() {
+        "VERIFIED" | "PENDING" | "REJECTED" => req.verification_status.as_str(),
+        _ => return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "success": false, "error": "유효하지 않은 상태입니다." }))).into_response(),
+    };
+    let db = state.db.lock().unwrap();
+    db.execute(
+        "UPDATE sellers SET verification_status = ?1, verified_at = CASE WHEN ?1='VERIFIED' THEN datetime('now') ELSE verified_at END, updated_at = datetime('now') WHERE id = ?2",
+        params![st, seller_id],
+    ).unwrap();
+    Json(serde_json::json!({ "success": true, "verification_status": st })).into_response()
+}
+
 fn seed_default_admin(conn: &Connection) {
     let cnt: i64 = conn.query_row("SELECT COUNT(*) FROM admins", [], |r| r.get(0)).unwrap_or(0);
     if cnt == 0 {
@@ -517,6 +591,8 @@ async fn main() {
         .route("/api/me", get(api_me))
         .route("/api/admin/applications", get(api_admin_applications))
         .route("/api/admin/applications/{id}/decide", post(api_admin_decide_application))
+        .route("/api/admin/sellers", get(api_admin_sellers))
+        .route("/api/admin/sellers/{id}/verify", post(api_admin_verify_seller))
         .with_state(state);
 
     let addr = format!("0.0.0.0:{}", port);

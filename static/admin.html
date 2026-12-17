@@ -71,8 +71,8 @@
 
     <div class="group">셀러·상품</div>
     <nav class="nav">
-      <a onclick="comingSoon('셀러 목록')">셀러 목록</a>
-      <a onclick="comingSoon('사업자 검증')">사업자 검증</a>
+      <a data-tab="sellers" onclick="switchTab(this)">셀러 목록</a>
+      <a data-tab="verify" onclick="switchTab(this)">사업자 검증</a>
       <a onclick="comingSoon('상품 정보 점검')">상품 정보 점검</a>
       <a onclick="comingSoon('신고 상품')">신고 상품</a>
     </nav>
@@ -144,11 +144,11 @@
       </div>
     </section>
 
-    <section class="grid">
+    <section class="grid" id="main-grid">
       <div class="card">
-        <h2>처리 대기 목록</h2>
+        <h2 id="list-title">처리 대기 목록</h2>
         <table class="table">
-          <thead>
+          <thead id="app-head">
             <tr><th>종류</th><th>대상</th><th>상태</th><th>액션</th></tr>
           </thead>
           <tbody id="app-rows">
@@ -157,7 +157,7 @@
         </table>
       </div>
 
-      <div class="card">
+      <div class="card" id="metrics-card">
         <h2>운영 지표</h2>
         <div class="row"><span>상품 정보 점검 평균</span><b>82%</b></div>
         <div class="bar"><i style="width:82%"></i></div>
@@ -172,24 +172,59 @@
 </div>
 
 <script>
-let onlyPending = false;
+let currentTab = 'dashboard';
 
 function switchTab(el) {
   document.querySelectorAll('.nav a').forEach(a => a.classList.remove('active'));
   el.classList.add('active');
-  const tab = el.dataset.tab;
-  onlyPending = (tab === 'applications');
-  document.getElementById('page-title').textContent = tab === 'applications' ? '신청 관리' : '오늘 처리할 일';
+  currentTab = el.dataset.tab || 'dashboard';
+  const titles = {
+    dashboard: ['오늘 처리할 일', '승인, 문의, 신고, 첨부 서류 확인을 한 화면에서 바로 처리합니다.', '처리 대기 목록'],
+    applications: ['신청 관리', 'CShop 분양 신청 전체 내역을 확인하고 승인 또는 반려합니다.', 'CShop 분양 신청 목록'],
+    sellers: ['셀러 목록', '승인 완료된 판매자와 개통된 CShop 상점 목록입니다.', '등록 셀러·상점 목록'],
+    verify: ['사업자 검증', '판매자의 사업자등록번호·통신판매업 신고 정보를 검증합니다.', '사업자 검증 목록'],
+  };
+  const [t, d, lt] = titles[currentTab] || titles.dashboard;
+  document.getElementById('page-title').textContent = t;
+  document.getElementById('page-desc').textContent = d;
+  document.getElementById('list-title').textContent = lt;
+  document.getElementById('metrics-card').style.display = currentTab === 'dashboard' ? '' : 'none';
+  document.getElementById('main-grid').style.gridTemplateColumns = currentTab === 'dashboard' ? '1.5fr 1fr' : '1fr';
   document.getElementById('sidebar').classList.remove('open');
-  loadApps();
+  loadCurrent();
 }
 
 function comingSoon(name) {
-  alert(`[${name}] 메뉴는 테이블 연동 준비 중입니다.\n현재는 대시보드·신청 관리에서 CShop 분양 승인을 바로 처리하실 수 있습니다.`);
+  alert(`[${name}] 메뉴는 다음 단계에서 연동될 예정입니다.\n현재는 대시보드 · 신청 관리 · 셀러 목록 · 사업자 검증이 실데이터와 연결되어 있습니다.`);
+}
+
+async function loadCurrent() {
+  if (currentTab === 'sellers' || currentTab === 'verify') {
+    await loadAppsStatsOnly();
+    await loadSellers();
+  } else {
+    await loadApps();
+  }
+}
+
+async function loadAppsStatsOnly() {
+  const res = await fetch('/api/admin/applications');
+  if (res.status === 401 || res.status === 403) { location.href = '/login'; return; }
+  const data = await res.json();
+  const pendingCount = (data.items || []).filter(it => it.status === 'RECEIVED').length;
+  document.getElementById('st-pending').textContent = pendingCount;
+  document.getElementById('st-pending-sub').textContent = `CShop 분양 ${pendingCount} · 전체 신청 ${data.stats.applications}`;
+  document.getElementById('st-sellers').textContent = data.stats.sellers;
+  document.getElementById('st-shops').textContent = data.stats.shops;
+  document.getElementById('badge-total').textContent = pendingCount;
+  document.getElementById('badge-pending').textContent = pendingCount;
 }
 
 async function loadApps(focusPending = false) {
-  if (focusPending) onlyPending = true;
+  if (focusPending) {
+    currentTab = 'applications';
+    document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('active', a.dataset.tab === 'applications'));
+  }
   const res = await fetch('/api/admin/applications');
   if (res.status === 401 || res.status === 403) {
     location.href = '/login';
@@ -206,10 +241,11 @@ async function loadApps(focusPending = false) {
   document.getElementById('badge-total').textContent = pendingCount;
   document.getElementById('badge-pending').textContent = pendingCount;
 
-  const list = onlyPending ? pendingItems : (data.items || []);
+  document.getElementById('app-head').innerHTML = '<tr><th>종류</th><th>대상</th><th>상태</th><th>액션</th></tr>';
+  const list = currentTab === 'dashboard' ? pendingItems : (data.items || []);
   const rows = document.getElementById('app-rows');
   if (!list.length) {
-    rows.innerHTML = '<tr><td colspan="4" class="small">현재 처리 대기 중인 신청이 없습니다.</td></tr>';
+    rows.innerHTML = '<tr><td colspan="4" class="small">현재 표시할 신청 내역이 없습니다.</td></tr>';
     return;
   }
   rows.innerHTML = list.map(it => {
@@ -217,14 +253,57 @@ async function loadApps(focusPending = false) {
     const statusLabel = it.status === 'RECEIVED' ? '검토 중' : (it.status === 'APPROVED' ? '승인됨' : '반려됨');
     const act = it.status === 'RECEIVED'
       ? `<button class="act-btn primary" onclick="decide(${it.id}, 'APPROVED')">승인</button><button class="act-btn danger" onclick="decide(${it.id}, 'REJECTED')">반려</button>`
-      : `<span class="small">처리 완료</span>`;
+      : `<span class="small">${esc(it.reject_reason || '처리 완료')}</span>`;
     return `<tr>
-      <td>CShop 분양</td>
-      <td><strong>${esc(p.shop_name)}</strong> <span class="small">(${esc(p.cshop_domain)})</span><br><span class="small">${esc(p.business_name)} · ${esc(p.name)} · ${esc(p.business_no)}</span></td>
+      <td>CShop 분양 #${it.id}</td>
+      <td><strong>${esc(p.shop_name)}</strong> <span class="small">(${esc(p.cshop_domain)})</span><br><span class="small">${esc(p.business_name)} · 대표 ${esc(p.ceo_name)} · ${esc(p.name)} (${esc(p.phone)}) · ${esc(p.email)} · 사업자 ${esc(p.business_no)}</span></td>
       <td><span class="pill ${esc(it.status)}">${statusLabel}</span></td>
       <td>${act}</td>
     </tr>`;
   }).join('');
+}
+
+async function loadSellers() {
+  const res = await fetch('/api/admin/sellers');
+  if (res.status === 401 || res.status === 403) { location.href = '/login'; return; }
+  const data = await res.json();
+  const items = data.items || [];
+  const head = document.getElementById('app-head');
+  const rows = document.getElementById('app-rows');
+  if (currentTab === 'verify') {
+    head.innerHTML = '<tr><th>상호 / 대표자</th><th>사업자번호 / 통신판매업</th><th>검증 상태</th><th>액션</th></tr>';
+    if (!items.length) { rows.innerHTML = '<tr><td colspan="4" class="small">등록된 셀러가 없습니다. 신청 관리에서 먼저 승인해 주세요.</td></tr>'; return; }
+    rows.innerHTML = items.map(s => {
+      const vCls = s.verification_status === 'VERIFIED' ? 'ok' : (s.verification_status === 'REJECTED' ? 'bad' : 'warn');
+      return `<tr>
+        <td><strong>${esc(s.business_name)}</strong> <span class="small">(${esc(s.ceo_name)})</span><br><span class="small">${esc(s.email)} · ${esc(s.phone)}</span></td>
+        <td>${esc(s.business_no)}<br><span class="small">통신판매: ${esc(s.mail_order_no || '-')}</span></td>
+        <td><span class="pill ${vCls}">${esc(s.verification_status)}</span></td>
+        <td>
+          <button class="act-btn primary" onclick="verifySeller(${s.id}, 'VERIFIED')">검증완료</button>
+          <button class="act-btn danger" onclick="verifySeller(${s.id}, 'REJECTED')">반려</button>
+        </td>
+      </tr>`;
+    }).join('');
+  } else {
+    head.innerHTML = '<tr><th>CShop / 도메인</th><th>상호 / 담당자</th><th>연락처</th><th>상태</th></tr>';
+    if (!items.length) { rows.innerHTML = '<tr><td colspan="4" class="small">개통된 셀러가 없습니다. 신청 관리에서 분양 신청을 승인해 주세요.</td></tr>'; return; }
+    rows.innerHTML = items.map(s => `<tr>
+      <td><strong>${esc(s.shop_name)}</strong><br><span class="small">${esc(s.cshop_domain)}</span></td>
+      <td>${esc(s.business_name)} (${esc(s.ceo_name)})<br><span class="small">담당 ${esc(s.name)}</span></td>
+      <td>${esc(s.email)}<br><span class="small">${esc(s.phone)}</span></td>
+      <td><span class="pill ok">${esc(s.status)}</span></td>
+    </tr>`).join('');
+  }
+}
+
+async function verifySeller(id, verification_status) {
+  const res = await fetch(`/api/admin/sellers/${id}/verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ verification_status })
+  });
+  if (res.ok) loadCurrent();
 }
 
 async function decide(id, decision) {
