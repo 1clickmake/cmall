@@ -90,7 +90,7 @@ async function initApply() {
   }
   const u = data.user;
   document.getElementById('nav-login').textContent = `${u.name} (마이페이지)`;
-  document.getElementById('nav-login').href = u.role === 'ADMIN' ? '/admin' : '/mypage';
+  document.getElementById('nav-login').href = '/mypage';
   document.getElementById('nav-reg').style.display = 'none';
   document.getElementById('member-badge').textContent = `신청 회원: ${u.name} (${u.email})`;
   document.getElementById('email').value = u.email || '';
