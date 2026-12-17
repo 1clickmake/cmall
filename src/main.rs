@@ -21,6 +21,7 @@ const APPLY_HTML: &str = include_str!("../static/apply.html");
 const LOGIN_HTML: &str = include_str!("../static/login.html");
 const ADMIN_HTML: &str = include_str!("../static/admin.html");
 const MYPAGE_HTML: &str = include_str!("../static/mypage.html");
+const REGISTER_HTML: &str = include_str!("../static/register.html");
 
 #[derive(Clone)]
 struct SessionUser {
@@ -166,6 +167,70 @@ async fn api_search(
     }))
 }
 
+#[derive(Deserialize)]
+struct RegisterReq {
+    name: String,
+    email: String,
+    phone: String,
+    password: String,
+    marketing_consent: Option<bool>,
+}
+
+async fn api_register(State(state): State<Arc<AppState>>, Json(req): Json<RegisterReq>) -> Response {
+    let email = req.email.trim().to_lowercase();
+    let name = req.name.trim();
+    let phone = req.phone.trim();
+    let pw = req.password.trim();
+    if name.is_empty() || !email.contains('@') || phone.is_empty() || pw.len() < 4 {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "success": false, "error": "이름, 이메일, 연락처, 비밀번호(4자 이상)를 모두 입력해 주세요." })),
+        )
+            .into_response();
+    }
+
+    let pw_hash = hash_password(pw, &random_hex(4));
+    let user_id: i64 = {
+        let db = state.db.lock().unwrap();
+        let exists_buyer: i64 = db.query_row("SELECT COUNT(*) FROM buyers WHERE email = ?1", params![email], |r| r.get(0)).unwrap_or(0);
+        let exists_admin: i64 = db.query_row("SELECT COUNT(*) FROM admins WHERE email = ?1", params![email], |r| r.get(0)).unwrap_or(0);
+        if exists_buyer > 0 || exists_admin > 0 {
+            return (
+                StatusCode::CONFLICT,
+                Json(serde_json::json!({ "success": false, "error": "이미 가입된 이메일입니다. 로그인해 주세요." })),
+            )
+                .into_response();
+        }
+        let mkt_sql = if req.marketing_consent.unwrap_or(false) { "datetime('now')" } else { "NULL" };
+        let sql = format!(
+            "INSERT INTO buyers (email, password_hash, name, phone, privacy_consent_at, marketing_consent_at)
+             VALUES (?1, ?2, ?3, ?4, datetime('now'), {})",
+            mkt_sql
+        );
+        if let Err(e) = db.execute(&sql, params![email, pw_hash, name, phone]) {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "success": false, "error": e.to_string() })),
+            )
+                .into_response();
+        }
+        db.last_insert_rowid()
+    };
+
+    let user = SessionUser { id: user_id, email: email.clone(), name: name.to_string(), role: "BUYER".into() };
+    let token = random_hex(24);
+    state.sessions.write().unwrap().insert(token.clone(), user.clone());
+    let cookie = format!("cmall_session={}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800", token);
+    (
+        [(header::SET_COOKIE, cookie)],
+        Json(serde_json::json!({
+            "success": true,
+            "user": { "id": user.id, "email": user.email, "name": user.name, "role": user.role }
+        })),
+    )
+        .into_response()
+}
+
 #[derive(Deserialize, Serialize)]
 struct ApplyRequest {
     business_name: String,
@@ -175,31 +240,38 @@ struct ApplyRequest {
     shop_name: String,
     cshop_domain: String,
     name: String,
-    email: String,
-    password: String,
+    email: Option<String>,
+    password: Option<String>,
     phone: String,
     memo: Option<String>,
 }
 
 async fn api_apply(
     State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
     Json(req): Json<ApplyRequest>,
 ) -> Response {
+    let Some(u) = get_session(&state, &headers) else {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "success": false, "error": "CShop 분양 신청은 회원 로그인 후 이용 가능합니다." })),
+        )
+            .into_response();
+    };
+
     let domain = req.cshop_domain.trim().to_lowercase();
-    let email = req.email.trim().to_lowercase();
+    let email = u.email.trim().to_lowercase();
     if req.business_name.trim().is_empty()
         || req.ceo_name.trim().is_empty()
         || req.business_no.trim().is_empty()
         || req.shop_name.trim().is_empty()
         || domain.is_empty()
         || req.name.trim().is_empty()
-        || !email.contains('@')
-        || req.password.trim().len() < 4
         || req.phone.trim().is_empty()
     {
         return (
             StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({ "success": false, "error": "필수 항목을 모두 입력해 주세요. (비밀번호 4자 이상)" })),
+            Json(serde_json::json!({ "success": false, "error": "필수 항목을 모두 입력해 주세요." })),
         )
             .into_response();
     }
@@ -220,8 +292,13 @@ async fn api_apply(
             .into_response();
     }
 
-    let pw_hash = hash_password(req.password.trim(), &random_hex(4));
+    let pw_hash: String = db
+        .query_row("SELECT password_hash FROM buyers WHERE email = ?1", params![email], |r| r.get(0))
+        .or_else(|_| db.query_row("SELECT password_hash FROM sellers WHERE email = ?1", params![email], |r| r.get(0)))
+        .unwrap_or_else(|_| hash_password(req.password.as_deref().unwrap_or(&random_hex(8)), &random_hex(4)));
+
     let payload = serde_json::json!({
+        "buyer_id": if u.role == "BUYER" { Some(u.id) } else { None },
         "business_name": req.business_name.trim(),
         "ceo_name": req.ceo_name.trim(),
         "business_no": req.business_no.trim(),
@@ -301,23 +378,36 @@ async fn api_login(State(state): State<Arc<AppState>>, Json(req): Json<LoginReq>
                     None
                 }
             } else {
-                let mut found: Option<SessionUser> = None;
-                if let Ok(mut stmt) = db.prepare("SELECT id, payload FROM applications ORDER BY id DESC LIMIT 200") {
-                    if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))) {
-                        for item in rows.flatten() {
-                            if let Ok(p) = serde_json::from_str::<serde_json::Value>(&item.1) {
-                                let p_email = p["email"].as_str().unwrap_or("").trim().to_lowercase();
-                                let p_hash = p["password_hash"].as_str().unwrap_or("");
-                                if p_email == email && verify_password(pw, p_hash) {
-                                    let p_name = p["name"].as_str().unwrap_or("신청자").to_string();
-                                    found = Some(SessionUser { id: item.0, email: p_email, name: p_name, role: "APPLICANT".into() });
-                                    break;
+                let buy = db.query_row(
+                    "SELECT id, email, password_hash, name FROM buyers WHERE email = ?1 AND status = 'ACTIVE'",
+                    params![email],
+                    |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)),
+                );
+                if let Ok((id, em, hash, name)) = buy {
+                    if verify_password(pw, &hash) {
+                        Some(SessionUser { id, email: em, name, role: "BUYER".into() })
+                    } else {
+                        None
+                    }
+                } else {
+                    let mut found: Option<SessionUser> = None;
+                    if let Ok(mut stmt) = db.prepare("SELECT id, payload FROM applications ORDER BY id DESC LIMIT 200") {
+                        if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))) {
+                            for item in rows.flatten() {
+                                if let Ok(p) = serde_json::from_str::<serde_json::Value>(&item.1) {
+                                    let p_email = p["email"].as_str().unwrap_or("").trim().to_lowercase();
+                                    let p_hash = p["password_hash"].as_str().unwrap_or("");
+                                    if p_email == email && verify_password(pw, p_hash) {
+                                        let p_name = p["name"].as_str().unwrap_or("신청자").to_string();
+                                        found = Some(SessionUser { id: item.0, email: p_email, name: p_name, role: "APPLICANT".into() });
+                                        break;
+                                    }
                                 }
                             }
                         }
                     }
+                    found
                 }
-                found
             }
         }
     };
@@ -360,10 +450,17 @@ async fn api_logout(State(state): State<Arc<AppState>>, headers: HeaderMap) -> R
 
 async fn api_me(State(state): State<Arc<AppState>>, headers: HeaderMap) -> impl IntoResponse {
     match get_session(&state, &headers) {
-        Some(u) => Json(serde_json::json!({
-            "logged_in": true,
-            "user": { "id": u.id, "email": u.email, "name": u.name, "role": u.role }
-        })),
+        Some(u) => {
+            let db = state.db.lock().unwrap();
+            let phone: String = db
+                .query_row("SELECT phone FROM buyers WHERE email = ?1", params![u.email], |r| r.get(0))
+                .or_else(|_| db.query_row("SELECT phone FROM sellers WHERE email = ?1", params![u.email], |r| r.get(0)))
+                .unwrap_or_default();
+            Json(serde_json::json!({
+                "logged_in": true,
+                "user": { "id": u.id, "email": u.email, "name": u.name, "role": u.role, "phone": phone }
+            }))
+        }
         None => Json(serde_json::json!({ "logged_in": false })),
     }
 }
@@ -804,6 +901,12 @@ async fn api_admin_tab(
     let db = state.db.lock().unwrap();
 
     let (columns, rows, empty_msg, action_kind) = match tab.as_str() {
+        "members" => (
+            vec!["#", "이메일 / 이름", "연락처", "가입일", "상태"],
+            query_json_rows(&db, "SELECT id, email || ' (' || name || ')', COALESCE(NULLIF(phone,''),'-'), created_at, status FROM buyers ORDER BY id DESC LIMIT 200"),
+            "가입된 회원이 없습니다.",
+            "member",
+        ),
         "inquiries" => (
             vec!["#", "셀러 ID / 상점", "유형 · 제목", "상태", "접수일"],
             query_json_rows(&db, "SELECT i.id, COALESCE(s.business_name, '#'||i.seller_id) || ' / ' || COALESCE(sh.shop_name, '-'), '['||i.type||'] '||i.title, i.status, i.created_at FROM seller_inquiries i LEFT JOIN sellers s ON s.id=i.seller_id LEFT JOIN shops sh ON sh.id=i.shop_id ORDER BY i.id DESC LIMIT 100"),
@@ -952,6 +1055,10 @@ async fn api_admin_action(
             }
             let _ = db.execute("INSERT INTO notices (category, title, content, admin_id) VALUES ('NOTICE', ?1, ?2, ?3)", params![title, content, u.id]);
         }
+        "member" => {
+            let st = if dec == "ACTIVE" { "ACTIVE" } else { "SUSPENDED" };
+            let _ = db.execute("UPDATE buyers SET status = ?1 WHERE id = ?2", params![st, id]);
+        }
         _ => return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "success": false, "error": "지원하지 않는 작업" }))).into_response(),
     }
 
@@ -993,8 +1100,10 @@ async fn main() {
         .route("/login", get(|| async { Html(LOGIN_HTML) }))
         .route("/admin", get(|| async { Html(ADMIN_HTML) }))
         .route("/mypage", get(|| async { Html(MYPAGE_HTML) }))
+        .route("/register", get(|| async { Html(REGISTER_HTML) }))
         .route("/api/health", get(api_health))
         .route("/api/search", get(api_search))
+        .route("/api/register", post(api_register))
         .route("/api/apply", post(api_apply))
         .route("/api/login", post(api_login))
         .route("/api/logout", post(api_logout))

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>회원가입 — Cmall</title>
+  <style>
+    :root { --bg:#f9fafb; --card:#ffffff; --text:#111827; --muted:#6b7280; --border:#e5e7eb; --accent:#2563eb; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+    header { display:flex; align-items:center; justify-content:space-between; padding:16px 28px; background:#fff; border-bottom:1px solid var(--border); }
+    .brand { font-size:20px; font-weight:800; text-decoration:none; color:var(--text); }
+    .brand span { color:var(--accent); }
+    .top-nav { display:flex; align-items:center; gap:18px; font-size:14px; font-weight:600; }
+    .top-nav a { text-decoration:none; color:var(--text); padding:6px 10px; border-radius:8px; }
+    .top-nav a.cta { background:var(--accent); color:#fff; padding:8px 16px; }
+    .wrap { max-width:440px; margin:48px auto; padding:0 16px; }
+    .card { background:#fff; border:1px solid var(--border); border-radius:14px; padding:28px; box-shadow:0 4px 16px rgba(0,0,0,0.04); }
+    h1 { font-size:22px; margin-bottom:6px; }
+    .sub { font-size:14px; color:var(--muted); margin-bottom:20px; }
+    .field { display:flex; flex-direction:column; gap:6px; margin-bottom:14px; }
+    label { font-size:13px; font-weight:600; }
+    input[type=text],input[type=email],input[type=password] { border:1px solid var(--border); border-radius:8px; padding:11px 12px; font-size:14px; width:100%; }
+    .chk { display:flex; align-items:center; gap:8px; font-size:13px; color:#374151; margin-bottom:10px; }
+    .btn { width:100%; padding:13px; border:none; border-radius:10px; background:var(--accent); color:#fff; font-size:15px; font-weight:700; cursor:pointer; margin-top:6px; }
+    .err { margin-top:12px; color:#b91c1c; font-size:13.5px; display:none; }
+    .foot { margin-top:16px; text-align:center; font-size:13.5px; color:var(--muted); }
+    .foot a { color:var(--accent); text-decoration:none; font-weight:600; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="/" class="brand">C<span>mall</span></a>
+    <nav class="top-nav">
+      <a href="/login">로그인</a>
+      <a href="/register">회원가입</a>
+      <a href="/admin">관리자</a>
+      <a href="/apply" class="cta">CShop 신청</a>
+    </nav>
+  </header>
+
+  <div class="wrap">
+    <div class="card">
+      <h1>회원가입</h1>
+      <p class="sub">회원 가입 후 CShop 분양 신청 및 마이페이지를 이용할 수 있습니다.</p>
+      <form onsubmit="doRegister(event)">
+        <div class="field"><label>이름 *</label><input id="name" type="text" required placeholder="홍길동" /></div>
+        <div class="field"><label>이메일 *</label><input id="email" type="email" required placeholder="user@example.com" /></div>
+        <div class="field"><label>연락처 *</label><input id="phone" type="text" required placeholder="010-0000-0000" /></div>
+        <div class="field"><label>비밀번호 (4자 이상) *</label><input id="password" type="password" minlength="4" required /></div>
+        <label class="chk"><input type="checkbox" id="agree_privacy" required /> 개인정보 수집 및 이용에 동의합니다. (필수)</label>
+        <label class="chk"><input type="checkbox" id="agree_marketing" /> 이벤트·혜택 안내 수신에 동의합니다. (선택)</label>
+        <button type="submit" class="btn" id="reg-btn">가입하기</button>
+      </form>
+      <div id="err" class="err"></div>
+      <div class="foot">이미 계정이 있으신가요? <a href="/login" id="login-link">로그인</a></div>
+    </div>
+  </div>
+
+<script>
+const nextUrl = new URLSearchParams(location.search).get('next') || '/mypage';
+if (nextUrl) document.getElementById('login-link').href = '/login?next=' + encodeURIComponent(nextUrl);
+
+async function doRegister(e) {
+  e.preventDefault();
+  const errEl = document.getElementById('err');
+  const btn = document.getElementById('reg-btn');
+  errEl.style.display = 'none';
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/register', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        name: document.getElementById('name').value,
+        email: document.getElementById('email').value,
+        phone: document.getElementById('phone').value,
+        password: document.getElementById('password').value,
+        marketing_consent: document.getElementById('agree_marketing').checked
+      })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      location.href = nextUrl;
+    } else {
+      errEl.textContent = data.error || '회원가입 실패';
+      errEl.style.display = 'block';
+    }
+  } finally {
+    btn.disabled = false;
+  }
+}
+</script>
+</body>
+</html>

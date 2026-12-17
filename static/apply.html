@@ -24,27 +24,43 @@
     label { font-size:13px; font-weight:600; }
     input, textarea { border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:14px; width:100%; font-family:inherit; }
     input:focus, textarea:focus { outline:none; border-color:var(--accent); }
+    input[readonly] { background:#f3f4f6; color:#4b5563; }
     .btn { width:100%; padding:13px; border:none; border-radius:10px; background:var(--accent); color:#fff; font-size:15px; font-weight:700; cursor:pointer; }
     .btn:hover { background:#1d4ed8; }
+    .btn-row { display:flex; gap:12px; margin-top:16px; }
+    .btn-sec { flex:1; text-align:center; padding:12px; border-radius:10px; border:1px solid var(--border); text-decoration:none; color:var(--text); font-weight:700; }
+    .btn-pri { flex:1; text-align:center; padding:12px; border-radius:10px; background:var(--accent); text-decoration:none; color:#fff; font-weight:700; }
     .msg { margin-top:14px; padding:12px 14px; border-radius:8px; font-size:14px; display:none; }
     .msg.ok { display:block; background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; }
     .msg.err { display:block; background:#fef2f2; color:#991b1b; border:1px solid #fecaca; }
+    .member-pill { display:inline-block; background:#eff6ff; color:#1d4ed8; padding:6px 12px; border-radius:999px; font-size:13px; font-weight:600; margin-bottom:16px; }
   </style>
 </head>
 <body>
   <header>
     <a href="/" class="brand">C<span>mall</span></a>
     <nav class="top-nav">
-      <a href="/login">로그인</a>
+      <a href="/login" id="nav-login">로그인</a>
+      <a href="/register" id="nav-reg">회원가입</a>
       <a href="/admin">관리자</a>
       <a href="/apply" class="cta">CShop 신청</a>
     </nav>
   </header>
 
   <div class="wrap">
-    <div class="card">
+    <div class="card" id="gate-card" style="display:none">
+      <h1>회원 전용 서비스</h1>
+      <p class="sub">CShop 분양 신청은 Cmall 회원 로그인 후 이용할 수 있습니다. 먼저 로그인하거나 회원가입해 주세요.</p>
+      <div class="btn-row">
+        <a href="/login?next=/apply" class="btn-pri">회원 로그인</a>
+        <a href="/register?next=/apply" class="btn-sec">회원가입</a>
+      </div>
+    </div>
+
+    <div class="card" id="apply-card" style="display:none">
       <h1>CShop 분양 신청</h1>
       <p class="sub">입점·판매 수수료 0%, AI 표준 상품 허브 Cmall과 연동되는 개인 쇼핑몰(CShop)을 신청합니다.</p>
+      <div class="member-pill" id="member-badge">회원 확인 중...</div>
       <form onsubmit="submitApply(event)">
         <div class="grid">
           <div class="field"><label>상호명 *</label><input id="business_name" required placeholder="예: 씨메이크 상점" /></div>
@@ -55,9 +71,8 @@
           <div class="field"><label>희망 CShop 도메인 *</label><input id="cshop_domain" required placeholder="예: myshop.cshop.work" /></div>
           <div class="field"><label>담당자 이름 *</label><input id="name" required /></div>
           <div class="field"><label>연락처 *</label><input id="phone" required placeholder="010-0000-0000" /></div>
-          <div class="field"><label>로그인 이메일 *</label><input id="email" type="email" required placeholder="seller@example.com" /></div>
-          <div class="field"><label>비밀번호 (4자 이상) *</label><input id="password" type="password" minlength="4" required /></div>
         </div>
+        <div class="field"><label>신청 회원 이메일</label><input id="email" type="email" readonly /></div>
         <div class="field"><label>취급 상품 / 요청 메모</label><textarea id="memo" rows="3" placeholder="주력 상품 카테고리나 요청 사항을 적어주세요."></textarea></div>
         <button type="submit" class="btn" id="submit-btn">CShop 분양 신청하기</button>
       </form>
@@ -66,6 +81,24 @@
   </div>
 
 <script>
+async function initApply() {
+  const res = await fetch('/api/me');
+  const data = await res.json();
+  if (!data.logged_in) {
+    document.getElementById('gate-card').style.display = 'block';
+    return;
+  }
+  const u = data.user;
+  document.getElementById('nav-login').textContent = `${u.name} (마이페이지)`;
+  document.getElementById('nav-login').href = u.role === 'ADMIN' ? '/admin' : '/mypage';
+  document.getElementById('nav-reg').style.display = 'none';
+  document.getElementById('member-badge').textContent = `신청 회원: ${u.name} (${u.email})`;
+  document.getElementById('email').value = u.email || '';
+  document.getElementById('name').value = u.name || '';
+  document.getElementById('phone').value = u.phone || '';
+  document.getElementById('apply-card').style.display = 'block';
+}
+
 async function submitApply(e) {
   e.preventDefault();
   const btn = document.getElementById('submit-btn');
@@ -81,8 +114,6 @@ async function submitApply(e) {
     cshop_domain: document.getElementById('cshop_domain').value,
     name: document.getElementById('name').value,
     phone: document.getElementById('phone').value,
-    email: document.getElementById('email').value,
-    password: document.getElementById('password').value,
     memo: document.getElementById('memo').value,
   };
   try {
@@ -90,7 +121,7 @@ async function submitApply(e) {
     const data = await res.json();
     if (res.ok && data.success) {
       msg.className = 'msg ok';
-      msg.textContent = `신청 완료! (접수번호 #${data.application_id}) — ${data.message}`;
+      msg.innerHTML = `신청 완료! (접수번호 #${data.application_id}) — <a href="/mypage" style="color:#065f46;font-weight:700">마이페이지에서 진행 상태 확인하기 →</a>`;
       e.target.reset();
     } else {
       msg.className = 'msg err';
@@ -103,6 +134,8 @@ async function submitApply(e) {
     btn.disabled = false;
   }
 }
+
+initApply();
 </script>
 </body>
 </html>

@@ -38,6 +38,7 @@
     <a href="/" class="brand">C<span>mall</span></a>
     <nav class="top-nav">
       <a href="/login" id="nav-login">로그인</a>
+      <a href="/register" id="nav-reg">회원가입</a>
       <a href="/admin">관리자</a>
       <a href="/apply" class="cta">CShop 신청</a>
     </nav>
@@ -93,6 +94,8 @@ fetch('/api/me').then(r => r.json()).then(d => {
     const el = document.getElementById('nav-login');
     el.textContent = `${d.user.name} (마이페이지)`;
     el.href = d.user.role === 'ADMIN' ? '/admin' : '/mypage';
+    const reg = document.getElementById('nav-reg');
+    if (reg) reg.style.display = 'none';
   }
 }).catch(() => {});
 </script>

@@ -43,9 +43,13 @@
       <button type="submit" class="btn">로그인</button>
     </form>
     <div id="err" class="err"></div>
+    <p style="margin-top:16px;text-align:center;font-size:13.5px;color:#6b7280">아직 회원이 아니신가요? <a href="/register" id="reg-link" style="color:#2563eb;font-weight:600;text-decoration:none">회원가입</a></p>
   </div>
 
 <script>
+const nextUrl = new URLSearchParams(location.search).get('next');
+if (nextUrl) document.getElementById('reg-link').href = '/register?next=' + encodeURIComponent(nextUrl);
+
 async function doLogin(e) {
   e.preventDefault();
   const errEl = document.getElementById('err');
@@ -60,7 +64,11 @@ async function doLogin(e) {
   });
   const data = await res.json();
   if (res.ok && data.success) {
-    location.href = data.user.role === 'ADMIN' ? '/admin' : '/mypage';
+    if (nextUrl) {
+      location.href = nextUrl;
+    } else {
+      location.href = data.user.role === 'ADMIN' ? '/admin' : '/mypage';
+    }
   } else {
     errEl.textContent = data.error || '로그인 실패';
     errEl.style.display = 'block';

@@ -75,8 +75,9 @@
       <a data-tab="inquiries" onclick="switchTab(this)">셀러 문의 <span class="badge" id="badge-inquiries">0</span></a>
     </nav>
 
-    <div class="group">셀러·상품</div>
+    <div class="group">회원·셀러·상품</div>
     <nav class="nav">
+      <a data-tab="members" onclick="switchTab(this)">회원 관리</a>
       <a data-tab="sellers" onclick="switchTab(this)">셀러 목록</a>
       <a data-tab="verify" onclick="switchTab(this)">사업자 검증</a>
       <a data-tab="products" onclick="switchTab(this)">상품 정보 점검</a>
@@ -190,6 +191,7 @@ function switchTab(el) {
   const titles = {
     dashboard: ['오늘 처리할 일', '승인, 문의, 신고, 첨부 서류 확인을 한 화면에서 바로 처리합니다.', '처리 대기 목록'],
     applications: ['신청 관리', 'CShop 분양 신청 전체 내역을 확인하고 승인 또는 반려합니다.', 'CShop 분양 신청 목록'],
+    members: ['회원 관리', 'Cmall 일반 회원(buyers) 가입 목록과 계정 상태를 관리합니다.', '가입 회원 목록'],
     inquiries: ['셀러 문의', '판매자 1:1 문의 내역을 확인하고 답변 완료 처리합니다.', '셀러 문의 목록'],
     sellers: ['셀러 목록', '승인 완료된 판매자와 개통된 CShop 상점 목록입니다.', '등록 셀러·상점 목록'],
     verify: ['사업자 검증', '판매자의 사업자등록번호·통신판매업 신고 정보를 검증합니다.', '사업자 검증 목록'],
@@ -251,7 +253,7 @@ async function loadGenericTab(tab) {
   const cols = data.columns || [];
   const items = data.rows || [];
   const kind = data.action_kind || '';
-  const hasAction = ['inquiry', 'product', 'report', 'banner'].includes(kind);
+  const hasAction = ['inquiry', 'product', 'report', 'banner', 'member'].includes(kind);
 
   document.getElementById('app-head').innerHTML = '<tr>' + cols.map(c => `<th>${esc(c)}</th>`).join('') + (hasAction ? '<th>액션</th>' : '') + '</tr>';
   const rows = document.getElementById('app-rows');
@@ -267,6 +269,7 @@ async function loadGenericTab(tab) {
     if (kind === 'report') actHtml = `<td><button class="act-btn primary" onclick="doAction('report',${id},'RESOLVED')">처리완료</button></td>`;
     if (kind === 'banner') actHtml = `<td><button class="act-btn primary" onclick="doAction('banner',${id},'APPROVED')">승인</button><button class="act-btn danger" onclick="doAction('banner',${id},'REJECTED')">반려</button></td>`;
     if (kind === 'product') actHtml = `<td><button class="act-btn primary" onclick="doAction('product',${id},'ACTIVE')">노출</button><button class="act-btn danger" onclick="doAction('product',${id},'HIDDEN')">숨김</button></td>`;
+    if (kind === 'member') actHtml = `<td><button class="act-btn primary" onclick="doAction('member',${id},'ACTIVE')">활성</button><button class="act-btn danger" onclick="doAction('member',${id},'SUSPENDED')">정지</button></td>`;
     return '<tr>' + r.map(v => `<td>${esc(v)}</td>`).join('') + actHtml + '</tr>';
   }).join('');
 }
