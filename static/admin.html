@@ -47,6 +47,12 @@
     .small{font-size:13px;color:#68758a;line-height:1.5;margin-top:16px}
     .mobilebar{display:none;justify-content:space-between;align-items:center;background:#101827;color:white;padding:14px 18px;border-radius:14px;margin-bottom:18px}
     .mobilebar button{background:white;border:0;border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer}
+    .modal-backdrop{position:fixed;inset:0;background:rgba(16,24,39,.35);display:none;align-items:center;justify-content:center;z-index:99}
+    .modal-backdrop.show{display:flex}
+    .modal-box{background:#fff;border-radius:18px;padding:24px 28px;max-width:380px;width:90%;text-align:center;box-shadow:0 20px 50px rgba(16,24,39,.2);animation:pop .16s ease-out}
+    .modal-box h3{margin:0 0 8px;font-size:19px;color:#172033}
+    .modal-box p{margin:0;font-size:14px;color:#5b6b82;line-height:1.5}
+    @keyframes pop{from{transform:scale(.94);opacity:0}to{transform:scale(1);opacity:1}}
     @media(max-width:900px){
       .layout{grid-template-columns:1fr}
       .side{position:fixed;inset:0 auto 0 0;width:260px;z-index:20;transform:translateX(-100%);transition:.2s}
@@ -271,7 +277,25 @@ async function doAction(kind, id, decision) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ kind, id, decision })
   });
-  if (res.ok) loadCurrent();
+  if (res.ok) {
+    const data = await res.json();
+    const label = decision === 'APPROVED' ? '승인 완료!' : '반려 완료!';
+    const mailMsg = data.mail_status === 'SENT'
+      ? `${data.mail_to} 로 안내 메일을 발송했습니다.`
+      : `${data.mail_to} 로 안내 메일 발송 기록을 저장했습니다. (${data.mail_status || 'EMAIL'})`;
+    showNoticeModal(label, mailMsg);
+    loadCurrent();
+  }
+}
+
+let modalTimer = null;
+function showNoticeModal(title, desc) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-desc').textContent = desc;
+  const el = document.getElementById('notify-modal');
+  el.classList.add('show');
+  if (modalTimer) clearTimeout(modalTimer);
+  modalTimer = setTimeout(() => el.classList.remove('show'), 2000);
 }
 
 async function createNotice() {
@@ -283,7 +307,25 @@ async function createNotice() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ kind: 'notice', title, content })
   });
-  if (res.ok) loadCurrent();
+  if (res.ok) {
+    const data = await res.json();
+    const label = decision === 'APPROVED' ? '승인 완료!' : '반려 완료!';
+    const mailMsg = data.mail_status === 'SENT'
+      ? `${data.mail_to} 로 안내 메일을 발송했습니다.`
+      : `${data.mail_to} 로 안내 메일 발송 기록을 저장했습니다. (${data.mail_status || 'EMAIL'})`;
+    showNoticeModal(label, mailMsg);
+    loadCurrent();
+  }
+}
+
+let modalTimer = null;
+function showNoticeModal(title, desc) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-desc').textContent = desc;
+  const el = document.getElementById('notify-modal');
+  el.classList.add('show');
+  if (modalTimer) clearTimeout(modalTimer);
+  modalTimer = setTimeout(() => el.classList.remove('show'), 2000);
 }
 
 async function loadApps(focusPending = false) {
@@ -369,7 +411,25 @@ async function verifySeller(id, verification_status) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ verification_status })
   });
-  if (res.ok) loadCurrent();
+  if (res.ok) {
+    const data = await res.json();
+    const label = decision === 'APPROVED' ? '승인 완료!' : '반려 완료!';
+    const mailMsg = data.mail_status === 'SENT'
+      ? `${data.mail_to} 로 안내 메일을 발송했습니다.`
+      : `${data.mail_to} 로 안내 메일 발송 기록을 저장했습니다. (${data.mail_status || 'EMAIL'})`;
+    showNoticeModal(label, mailMsg);
+    loadCurrent();
+  }
+}
+
+let modalTimer = null;
+function showNoticeModal(title, desc) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-desc').textContent = desc;
+  const el = document.getElementById('notify-modal');
+  el.classList.add('show');
+  if (modalTimer) clearTimeout(modalTimer);
+  modalTimer = setTimeout(() => el.classList.remove('show'), 2000);
 }
 
 async function decide(id, decision) {
@@ -382,7 +442,25 @@ async function decide(id, decision) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ decision, reject_reason })
   });
-  if (res.ok) loadCurrent();
+  if (res.ok) {
+    const data = await res.json();
+    const label = decision === 'APPROVED' ? '승인 완료!' : '반려 완료!';
+    const mailMsg = data.mail_status === 'SENT'
+      ? `${data.mail_to} 로 안내 메일을 발송했습니다.`
+      : `${data.mail_to} 로 안내 메일 발송 기록을 저장했습니다. (${data.mail_status || 'EMAIL'})`;
+    showNoticeModal(label, mailMsg);
+    loadCurrent();
+  }
+}
+
+let modalTimer = null;
+function showNoticeModal(title, desc) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-desc').textContent = desc;
+  const el = document.getElementById('notify-modal');
+  el.classList.add('show');
+  if (modalTimer) clearTimeout(modalTimer);
+  modalTimer = setTimeout(() => el.classList.remove('show'), 2000);
 }
 
 async function logout() {
@@ -396,5 +474,11 @@ function esc(s) {
 
 loadCurrent();
 </script>
+<div class="modal-backdrop" id="notify-modal" onclick="this.classList.remove('show')">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <h3 id="modal-title">처리 완료</h3>
+    <p id="modal-desc"></p>
+  </div>
+</div>
 </body>
 </html>

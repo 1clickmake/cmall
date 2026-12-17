@@ -89,7 +89,11 @@ async function doSearch(e) {
 }
 function esc(s) { return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 fetch('/api/me').then(r => r.json()).then(d => {
-  if (d.logged_in) document.getElementById('nav-login').textContent = `${d.user.name} (${d.user.role})`;
+  if (d.logged_in) {
+    const el = document.getElementById('nav-login');
+    el.textContent = `${d.user.name} (마이페이지)`;
+    el.href = d.user.role === 'ADMIN' ? '/admin' : '/mypage';
+  }
 }).catch(() => {});
 </script>
 </body>

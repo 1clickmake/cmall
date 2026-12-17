@@ -20,6 +20,7 @@ const INDEX_HTML: &str = include_str!("../static/index.html");
 const APPLY_HTML: &str = include_str!("../static/apply.html");
 const LOGIN_HTML: &str = include_str!("../static/login.html");
 const ADMIN_HTML: &str = include_str!("../static/admin.html");
+const MYPAGE_HTML: &str = include_str!("../static/mypage.html");
 
 #[derive(Clone)]
 struct SessionUser {
@@ -300,7 +301,23 @@ async fn api_login(State(state): State<Arc<AppState>>, Json(req): Json<LoginReq>
                     None
                 }
             } else {
-                None
+                let mut found: Option<SessionUser> = None;
+                if let Ok(mut stmt) = db.prepare("SELECT id, payload FROM applications ORDER BY id DESC LIMIT 200") {
+                    if let Ok(rows) = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))) {
+                        for item in rows.flatten() {
+                            if let Ok(p) = serde_json::from_str::<serde_json::Value>(&item.1) {
+                                let p_email = p["email"].as_str().unwrap_or("").trim().to_lowercase();
+                                let p_hash = p["password_hash"].as_str().unwrap_or("");
+                                if p_email == email && verify_password(pw, p_hash) {
+                                    let p_name = p["name"].as_str().unwrap_or("신청자").to_string();
+                                    found = Some(SessionUser { id: item.0, email: p_email, name: p_name, role: "APPLICANT".into() });
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                found
             }
         }
     };
@@ -349,6 +366,131 @@ async fn api_me(State(state): State<Arc<AppState>>, headers: HeaderMap) -> impl 
         })),
         None => Json(serde_json::json!({ "logged_in": false })),
     }
+}
+
+fn send_decision_email(to_email: &str, shop_name: &str, domain: &str, decision: &str, reason: &str) -> String {
+    if to_email.trim().is_empty() {
+        return "SKIPPED_NO_EMAIL".to_string();
+    }
+    let smtp_user = env::var("CMALL_SMTP_USER").unwrap_or_default();
+    let smtp_pass = env::var("CMALL_SMTP_PASS").unwrap_or_default();
+    if smtp_user.is_empty() || smtp_pass.is_empty() {
+        return "RECORDED_NO_SMTP".to_string();
+    }
+    let smtp_host = env::var("CMALL_SMTP_HOST").unwrap_or_else(|_| "smtp.gmail.com".to_string());
+    let smtp_port = env::var("CMALL_SMTP_PORT").unwrap_or_else(|_| "465".to_string());
+    let subject = if decision == "APPROVED" {
+        format!("[Cmall] '{}' CShop 분양 신청이 승인되었습니다.", shop_name)
+    } else {
+        format!("[Cmall] '{}' CShop 분양 신청 결과 안내", shop_name)
+    };
+    let body = if decision == "APPROVED" {
+        format!(
+            "안녕하세요.\n\n신청하신 CShop '{}' ({}) 분양이 승인 완료되었습니다.\n이제 Cmall 로그인 후 마이페이지(https://cmall.chost.work/mypage)에서 개통 상태를 확인하실 수 있습니다.\n\n감사합니다.",
+            shop_name, domain
+        )
+    } else {
+        format!(
+            "안녕하세요.\n\n신청하신 CShop '{}' ({}) 분양 신청이 반려되었습니다.\n사유: {}\n\n마이페이지(https://cmall.chost.work/mypage)에서 상세 내역을 확인하실 수 있습니다.",
+            shop_name, domain, reason
+        )
+    };
+    let py = r#"
+import os, smtplib
+from email.message import EmailMessage
+msg = EmailMessage()
+msg['Subject'] = os.environ['M_SUB']
+msg['From'] = os.environ['M_USER']
+msg['To'] = os.environ['M_TO']
+msg.set_content(os.environ['M_BODY'])
+port = int(os.environ.get('M_PORT', '465'))
+with smtplib.SMTP_SSL(os.environ['M_HOST'], port, timeout=10) as s:
+    s.login(os.environ['M_USER'], os.environ['M_PASS'])
+    s.send_message(msg)
+"#;
+    match std::process::Command::new("python3")
+        .arg("-c")
+        .arg(py)
+        .env("M_HOST", &smtp_host)
+        .env("M_PORT", &smtp_port)
+        .env("M_USER", &smtp_user)
+        .env("M_PASS", &smtp_pass)
+        .env("M_TO", to_email)
+        .env("M_SUB", &subject)
+        .env("M_BODY", &body)
+        .status()
+    {
+        Ok(st) if st.success() => "SENT".to_string(),
+        _ => "FAILED_SMTP".to_string(),
+    }
+}
+
+async fn api_my_applications(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    let Some(u) = get_session(&state, &headers) else {
+        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({ "success": false, "error": "로그인이 필요합니다." }))).into_response();
+    };
+    let db = state.db.lock().unwrap();
+    let mut stmt = db
+        .prepare(
+            "SELECT a.id, a.type, a.seller_id, a.shop_id, a.payload, a.status, a.reject_reason, a.created_at, COALESCE(a.decided_at, ''),
+                    COALESCE(sh.cshop_domain, ''), COALESCE(sh.status, '')
+             FROM applications a
+             LEFT JOIN shops sh ON sh.id = a.shop_id
+             ORDER BY a.id DESC LIMIT 200",
+        )
+        .unwrap();
+    let target_email = u.email.trim().to_lowercase();
+    let items: Vec<serde_json::Value> = stmt
+        .query_map([], |r| {
+            let payload_str: String = r.get(4)?;
+            let p: serde_json::Value = serde_json::from_str(&payload_str).unwrap_or(serde_json::json!({}));
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<i64>>(2)?,
+                r.get::<_, Option<i64>>(3)?,
+                p,
+                r.get::<_, String>(5)?,
+                r.get::<_, String>(6)?,
+                r.get::<_, String>(7)?,
+                r.get::<_, String>(8)?,
+                r.get::<_, String>(9)?,
+                r.get::<_, String>(10)?,
+            ))
+        })
+        .unwrap()
+        .filter_map(|x| x.ok())
+        .filter(|item| item.4["email"].as_str().unwrap_or("").trim().to_lowercase() == target_email)
+        .map(|(id, app_type, seller_id, shop_id, p, status, reject_reason, created_at, decided_at, shop_domain, shop_status)| {
+            serde_json::json!({
+                "id": id,
+                "type": app_type,
+                "seller_id": seller_id,
+                "shop_id": shop_id,
+                "shop_name": p["shop_name"].as_str().unwrap_or(""),
+                "cshop_domain": p["cshop_domain"].as_str().unwrap_or(""),
+                "business_name": p["business_name"].as_str().unwrap_or(""),
+                "business_no": p["business_no"].as_str().unwrap_or(""),
+                "ceo_name": p["ceo_name"].as_str().unwrap_or(""),
+                "name": p["name"].as_str().unwrap_or(""),
+                "phone": p["phone"].as_str().unwrap_or(""),
+                "email": p["email"].as_str().unwrap_or(""),
+                "status": status,
+                "reject_reason": reject_reason,
+                "created_at": created_at,
+                "decided_at": decided_at,
+                "live_domain": shop_domain,
+                "shop_status": shop_status
+            })
+        })
+        .collect();
+
+    Json(serde_json::json!({
+        "success": true,
+        "user": { "id": u.id, "email": u.email, "name": u.name, "role": u.role },
+        "items": items
+    }))
+    .into_response()
 }
 
 async fn api_admin_applications(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
@@ -429,16 +571,31 @@ async fn api_admin_decide_application(
         return (StatusCode::CONFLICT, Json(serde_json::json!({ "success": false, "error": "이미 승인된 신청입니다." }))).into_response();
     }
 
-    if decision == "REJECTED" {
-        let _ = db.execute(
-            "UPDATE applications SET status = 'REJECTED', reviewer_id = ?1, decided_at = datetime('now'), reject_reason = ?2 WHERE id = ?3",
-            params![u.id, req.reject_reason.as_deref().unwrap_or(""), app_id],
-        );
-        return Json(serde_json::json!({ "success": true, "status": "REJECTED" })).into_response();
-    }
-
     let p: serde_json::Value = serde_json::from_str(&payload_str).unwrap_or(serde_json::json!({}));
     let email = p["email"].as_str().unwrap_or("").to_string();
+    let shop_name = p["shop_name"].as_str().unwrap_or("").to_string();
+    let cshop_domain = p["cshop_domain"].as_str().unwrap_or("").to_string();
+
+    if decision == "REJECTED" {
+        let reason = req.reject_reason.as_deref().unwrap_or("조건 미충족");
+        let _ = db.execute(
+            "UPDATE applications SET status = 'REJECTED', reviewer_id = ?1, decided_at = datetime('now'), reject_reason = ?2 WHERE id = ?3",
+            params![u.id, reason, app_id],
+        );
+        let mail_status = send_decision_email(&email, &shop_name, &cshop_domain, "REJECTED", reason);
+        let _ = db.execute(
+            "INSERT INTO notification_events (user_type, user_id, type, ref_type, ref_id, channel, sent_at, result)
+             VALUES ('APPLICANT', ?1, 'CSHOP_DECISION', 'applications', ?1, 'EMAIL', datetime('now'), ?2)",
+            params![app_id, mail_status],
+        );
+        return Json(serde_json::json!({
+            "success": true,
+            "status": "REJECTED",
+            "mail_to": email,
+            "mail_status": mail_status
+        })).into_response();
+    }
+
     let pw_hash = p["password_hash"].as_str().unwrap_or("").to_string();
     let name = p["name"].as_str().unwrap_or("").to_string();
     let phone = p["phone"].as_str().unwrap_or("").to_string();
@@ -446,8 +603,6 @@ async fn api_admin_decide_application(
     let biz_name = p["business_name"].as_str().unwrap_or("").to_string();
     let ceo_name = p["ceo_name"].as_str().unwrap_or("").to_string();
     let mail_order_no = p["mail_order_no"].as_str().unwrap_or("").to_string();
-    let shop_name = p["shop_name"].as_str().unwrap_or("").to_string();
-    let cshop_domain = p["cshop_domain"].as_str().unwrap_or("").to_string();
 
     let tx = db.transaction().unwrap();
     let seller_id: i64 = match tx.query_row("SELECT id FROM sellers WHERE email = ?1", params![email], |r| r.get(0)) {
@@ -483,7 +638,21 @@ async fn api_admin_decide_application(
         params![u.id, app_id, serde_json::json!({"seller_id": seller_id, "shop_id": shop_id}).to_string()],
     );
 
-    Json(serde_json::json!({ "success": true, "status": "APPROVED", "seller_id": seller_id, "shop_id": shop_id })).into_response()
+    let mail_status = send_decision_email(&email, &shop_name, &cshop_domain, "APPROVED", "");
+    let _ = db.execute(
+        "INSERT INTO notification_events (user_type, user_id, type, ref_type, ref_id, channel, sent_at, result)
+         VALUES ('SELLER', ?1, 'CSHOP_DECISION', 'applications', ?2, 'EMAIL', datetime('now'), ?3)",
+        params![seller_id, app_id, mail_status],
+    );
+
+    Json(serde_json::json!({
+        "success": true,
+        "status": "APPROVED",
+        "seller_id": seller_id,
+        "shop_id": shop_id,
+        "mail_to": email,
+        "mail_status": mail_status
+    })).into_response()
 }
 
 async fn api_admin_sellers(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
@@ -823,12 +992,14 @@ async fn main() {
         .route("/apply", get(|| async { Html(APPLY_HTML) }))
         .route("/login", get(|| async { Html(LOGIN_HTML) }))
         .route("/admin", get(|| async { Html(ADMIN_HTML) }))
+        .route("/mypage", get(|| async { Html(MYPAGE_HTML) }))
         .route("/api/health", get(api_health))
         .route("/api/search", get(api_search))
         .route("/api/apply", post(api_apply))
         .route("/api/login", post(api_login))
         .route("/api/logout", post(api_logout))
         .route("/api/me", get(api_me))
+        .route("/api/my/applications", get(api_my_applications))
         .route("/api/admin/applications", get(api_admin_applications))
         .route("/api/admin/applications/{id}/decide", post(api_admin_decide_application))
         .route("/api/admin/sellers", get(api_admin_sellers))

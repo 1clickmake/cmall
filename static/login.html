@@ -60,7 +60,7 @@ async function doLogin(e) {
   });
   const data = await res.json();
   if (res.ok && data.success) {
-    location.href = data.user.role === 'ADMIN' ? '/admin' : '/';
+    location.href = data.user.role === 'ADMIN' ? '/admin' : '/mypage';
   } else {
     errEl.textContent = data.error || '로그인 실패';
     errEl.style.display = 'block';
